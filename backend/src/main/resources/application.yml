@@ -13,9 +13,19 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  servlet:
+    multipart:
+      # FR-1.1: resumes up to 5 MB (Spring's default is 1 MB). Keep in step with
+      # ResumeService.MAX_FILE_SIZE_BYTES and nginx's client_max_body_size.
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 server:
   port: ${PORT:8080}
+  tomcat:
+    # Read the rest of a refused upload, so the browser gets the "too large"
+    # answer instead of a dropped connection (default 2MB).
+    max-swallow-size: 10MB
 
 logging:
   # Every line carries the request id (common.logging.RequestIdFilter), which

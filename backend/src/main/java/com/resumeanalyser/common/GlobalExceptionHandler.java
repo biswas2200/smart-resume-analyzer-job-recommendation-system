@@ -13,6 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import java.util.List;
 import java.util.UUID;
 
@@ -72,6 +73,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of(HttpStatus.BAD_REQUEST.value(), "Invalid value for '" + e.getName() + "'"));
+    }
+
+    /**
+     * Handles an upload over {@code spring.servlet.multipart}'s limit. It is refused before
+     * any controller is chosen, so the resume module's own scoped handler never sees it; the
+     * status and message match that module's check on the file size.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleUploadTooLarge(MaxUploadSizeExceededException e) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of(HttpStatus.BAD_REQUEST.value(), "File is too large — the maximum size is 5 MB"));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
