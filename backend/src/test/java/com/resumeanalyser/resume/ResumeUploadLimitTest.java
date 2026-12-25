@@ -2,6 +2,7 @@ package com.resumeanalyser.resume;
 
 import com.resumeanalyser.account.User;
 import com.resumeanalyser.account.UserRepository;
+import com.resumeanalyser.client.UnreadableResumeException;
 import com.resumeanalyser.common.GlobalExceptionHandler;
 import com.resumeanalyser.resume.mapper.ParsedProfileMapper;
 import com.resumeanalyser.resume.mapper.ResumeMapper;
@@ -98,6 +99,18 @@ class ResumeUploadLimitTest {
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(response.getBody()).contains("maximum size is 5 MB");
         }
+    }
+
+    /** The ML service's reason reaches the user, as a problem with the file (422) and not with us (502). */
+    @Test
+    void anUnreadableFileGetsTheReason() {
+        when(resumeService.upload(any(), any())).thenThrow(
+                new UnreadableResumeException("This file can't be opened.", null));
+
+        ResponseEntity<String> response = upload(MB);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(response.getBody()).contains("This file can't be opened.");
     }
 
     private ResponseEntity<String> upload(int size) {

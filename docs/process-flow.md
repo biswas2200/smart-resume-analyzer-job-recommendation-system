@@ -7,7 +7,7 @@ Activity diagrams of the system's end-to-end flows as the user experiences them,
 ```mermaid
 flowchart TD
     Start([Candidate uploads a PDF\non the cloud web app]) --> Val{Valid input?}
-    Val -- No --> ErrIn[Return 422/415 — validation\nor unsupported file type]
+    Val -- No --> ErrIn[Return 400/415/422 — too large,\nunsupported type, damaged or scanned]
     Val -- Yes --> ExtractText[Extract text, column-aware\n(document_extraction/)]
     ExtractText --> Segment["Segment by headings*\nSkills / Experience / Education / other"]
     Segment --> Dict["Dictionary skill match*\n(Aho-Corasick over taxonomy)"]

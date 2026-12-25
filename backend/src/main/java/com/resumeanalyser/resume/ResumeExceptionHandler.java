@@ -1,6 +1,7 @@
 package com.resumeanalyser.resume;
 
 import com.resumeanalyser.client.MlServiceException;
+import com.resumeanalyser.client.UnreadableResumeException;
 import com.resumeanalyser.common.ApiError;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -33,6 +34,18 @@ public class ResumeExceptionHandler {
     @ExceptionHandler(InvalidResumeFileException.class)
     public ResponseEntity<ApiError> handleInvalidFile(InvalidResumeFileException e) {
         return errorResponse(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    /**
+     * Handles a file the ML service couldn't get a resume out of: damaged,
+     * password-protected, or a scan with no text. The user can fix this one.
+     *
+     * @param e the thrown exception, whose message is written for the user
+     * @return a 422 Unprocessable Entity response
+     */
+    @ExceptionHandler(UnreadableResumeException.class)
+    public ResponseEntity<ApiError> handleUnreadableFile(UnreadableResumeException e) {
+        return errorResponse(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
     }
 
     /**

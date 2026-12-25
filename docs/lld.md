@@ -46,7 +46,7 @@ Still planned: real ONNX content-hash pinning of the NER/embedding model weights
 All ML endpoints are mounted without a prefix. `engine_fingerprint` and `explanation_source` are implemented; existing clients ignore unknown fields (the backend explicitly wires its RestClient's ObjectMapper for this, see `MlServiceClientConfig`).
 
 ### `POST /parse` · `POST /parse-file`
-Text (or multipart `file`, PDF only; `415` otherwise) → `ParseResponse { profile: ResumeProfile }`. Local NER by default; `PARSER_BACKEND=llm` opt-in. On the local path `experience[*].description` is always `""`.
+Text (or multipart `file`, PDF or DOCX; `415` otherwise, `422` when the file cannot be opened or has under 20 words of text) → `ParseResponse { profile: ResumeProfile }`. Local NER by default; `PARSER_BACKEND=llm` opt-in. On the local path `experience[*].description` is always `""`.
 
 ### `POST /match`
 ```jsonc
@@ -187,7 +187,7 @@ Domain packages under `com.resumeanalyser.*`; each owns its entity, DTOs, contro
 | `recommendation` | `Role`, `Recommendation` (with `resume`, `matchedSkills`, `missingSkills`), dashboard read incl. `explanationSource` | `GET /recommendations/dashboard` |
 | `feedback` | `Feedback` linked to recommendation + active `SkillVector` version; triggers recompute past the threshold | `POST /feedback`, `GET /feedback/{recommendationId}` |
 | `skillvector` | Versioned `SkillVector`; EMA `new = α·signal + (1−α)·old` (`SkillVectorService`), `recomputeAll`; role-spanning, hashed weights export (`SkillVectorSnapshotService`, FR-7.5) | `GET /roles/{roleId}/skill-vectors`, `POST /roles/{roleId}/skill-vectors/recompute` (`ADMIN`), `GET /roles/skill-vectors/snapshot` (`ADMIN`) |
-| `client` | `MlServiceClient` (`RestClient`, `app.ml-service.base-url`), wraps `POST /analyze-file`; maps 415 and connectivity errors to typed exceptions | none |
+| `client` | `MlServiceClient` (`RestClient`, `app.ml-service.base-url`), wraps `POST /analyze-file`; maps 415, 422 (unreadable file) and connectivity errors to typed exceptions | none |
 
 ### 7.1 Package convention
 Domain modules, not technical layers; layers inside a module are added when it gets its first endpoint; services are concrete classes; module-scoped `@RestControllerAdvice`; AOP for logging (it never logs arguments, because DTOs carry passwords and JWTs).

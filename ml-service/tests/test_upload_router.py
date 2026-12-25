@@ -14,6 +14,9 @@ from app.services.document_extraction.base import ExtractedText
 
 client = TestClient(app)
 
+# Long enough to count as readable.
+RESUME_TEXT = "Jane Doe, Python developer. " + "Built and ran backend services. " * 5
+
 
 class _FakeExtractor:
     def __init__(self, text: str, hidden_word_count: int = 0) -> None:
@@ -27,7 +30,7 @@ class _FakeExtractor:
 
 
 def test_parse_file_returns_profile_from_extracted_text(monkeypatch):
-    fake_extractor = _FakeExtractor("Jane Doe, Python developer")
+    fake_extractor = _FakeExtractor(RESUME_TEXT)
     sentinel_profile = ResumeProfile(name="Jane Doe")
 
     monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: fake_extractor)
@@ -78,7 +81,7 @@ def _sentinel_analysis() -> "AnalyzeResponse":
 
 
 def test_analyze_file_runs_the_pipeline_on_the_extracted_text(monkeypatch):
-    fake_extractor = _FakeExtractor("Jane Doe, Python developer", hidden_word_count=7)
+    fake_extractor = _FakeExtractor(RESUME_TEXT, hidden_word_count=7)
     calls: list[dict] = []
 
     def fake_analyze_text(resume_text: str, top_n: int = 3, hidden_word_count: int = 0):
@@ -102,7 +105,7 @@ def test_analyze_file_runs_the_pipeline_on_the_extracted_text(monkeypatch):
     assert body["explanation"] == "You're a strong match."
     assert body["engine_fingerprint"]["engine_version"] == "0.3.0"
     assert fake_extractor.received_bytes == b"fake pdf bytes"
-    assert calls == [{"resume_text": "Jane Doe, Python developer", "top_n": 2, "hidden_word_count": 7}]
+    assert calls == [{"resume_text": RESUME_TEXT, "top_n": 2, "hidden_word_count": 7}]
     assert body["ai_extraction_used"] is False
 
 
@@ -114,7 +117,7 @@ def test_analyze_file_ignores_the_old_tier_parameters(monkeypatch):
         seen.append(top_n)
         return _sentinel_analysis()
 
-    monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: _FakeExtractor("text"))
+    monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: _FakeExtractor(RESUME_TEXT))
     monkeypatch.setattr(upload.pipeline, "analyze_text", fake_analyze_text)
 
     response = client.post(
@@ -130,7 +133,7 @@ def test_llm_unavailable_is_a_503(monkeypatch):
     def unavailable(resume_text: str, top_n: int = 3, hidden_word_count: int = 0):
         raise LLMUnavailableError("GOOGLE_CLOUD_PROJECT is not set")
 
-    monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: _FakeExtractor("text"))
+    monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: _FakeExtractor(RESUME_TEXT))
     monkeypatch.setattr(upload.pipeline, "analyze_text", unavailable)
 
     response = client.post(

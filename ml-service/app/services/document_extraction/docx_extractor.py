@@ -23,7 +23,7 @@ document defaults and themes beyond white theme colours are not resolved.
 import io
 from collections.abc import Iterable
 
-from app.services.document_extraction.base import ExtractedText
+from app.services.document_extraction.base import CANNOT_OPEN_MESSAGE, ExtractedText, UnreadableDocumentError
 
 # Same limits as pdf_extractor.py.
 _MIN_VISIBLE_FONT_SIZE = 3.0
@@ -42,7 +42,10 @@ class DocxTextExtractor:
         # is actually uploaded, matching pdf_extractor's pattern.
         from docx import Document
 
-        document = Document(io.BytesIO(file_bytes))
+        try:
+            document = Document(io.BytesIO(file_bytes))
+        except Exception as error:  # zipfile, lxml and python-docx each raise their own types
+            raise UnreadableDocumentError(CANNOT_OPEN_MESSAGE) from error
         lines, hidden_word_count = [], 0
         for text, hidden in _document_lines(document):
             lines.append(text)

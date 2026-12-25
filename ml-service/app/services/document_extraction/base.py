@@ -37,3 +37,32 @@ class UnsupportedDocumentTypeError(Exception):
     """Raised by registry.get_extractor_for_filename() when no extractor is
     registered for a given file's extension (e.g. .doc or .odt).
     """
+
+
+class UnreadableDocumentError(Exception):
+    """Raised when a file has a supported extension but no resume can be read
+    from it: it can't be opened, or it holds almost no text. The message is
+    shown to the user as it is, so it says what to do about it.
+    """
+
+
+CANNOT_OPEN_MESSAGE = (
+    "This file can't be opened. It may be damaged or password-protected. "
+    "Please save it again as a PDF or DOCX and upload the new copy."
+)
+
+NO_TEXT_MESSAGE = (
+    "We found almost no text in this file. It may be a scan or a picture of a resume. "
+    "Please upload a PDF or DOCX exported from the program you wrote it in."
+)
+
+# Well below any real resume, and above the few words a scanning app stamps on
+# its pages. A short but real resume is analysed; the ATS length check reports it.
+MIN_READABLE_WORDS = 20
+
+
+def require_readable(extracted: ExtractedText) -> None:
+    """Raise UnreadableDocumentError if there is too little text to analyse:
+    scoring and role matching would still return an answer, and it would mean nothing."""
+    if len(extracted.text.split()) < MIN_READABLE_WORDS:
+        raise UnreadableDocumentError(NO_TEXT_MESSAGE)

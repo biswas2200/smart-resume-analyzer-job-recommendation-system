@@ -7,6 +7,8 @@ import com.resumeanalyser.client.dto.JobSkillsDto;
 import com.resumeanalyser.client.dto.MarketDemandDto;
 import com.resumeanalyser.client.dto.RankJobsDto;
 import com.resumeanalyser.skillvector.dto.WeightsSnapshotDto;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -17,6 +19,8 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+
+import java.io.IOException;
 
 /**
  * Typed HTTP client wrapping calls to the ML service: {@code /analyze-file}
@@ -29,6 +33,8 @@ import org.springframework.web.client.RestClientException;
  */
 @Component
 public class MlServiceClient {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final RestClient restClient;
 
@@ -45,6 +51,7 @@ public class MlServiceClient {
      *                  {@code document_extraction/registry.py})
      * @param topN      how many top-matched roles to return
      * @return the parsed profile, detected domain, ATS score, role matches, skill gaps, and explanation
+     * @throws UnreadableResumeException if the file can't be opened or has almost no text
      * @throws MlServiceException if the ML service is unreachable, or rejects the
      *                            request (e.g. an unsupported file format --
      *                            see {@link MlServiceException#isUnsupportedFileType()};
@@ -71,6 +78,10 @@ public class MlServiceClient {
                     .retrieve()
                     .body(AnalyzeResponseDto.class);
         } catch (HttpClientErrorException e) {
+            String unreadableReason = unreadableReason(e);
+            if (unreadableReason != null) {
+                throw new UnreadableResumeException(unreadableReason, e);
+            }
             boolean unsupportedFileType = e.getStatusCode() == HttpStatus.UNSUPPORTED_MEDIA_TYPE;
             throw new MlServiceException(
                     unsupportedFileType
@@ -89,6 +100,22 @@ public class MlServiceClient {
             throw new MlServiceException("Could not reach the ML service", false, e);
         } catch (RestClientException e) {
             throw new MlServiceException("The ML service call failed", false, e);
+        }
+    }
+
+    /**
+     * The ML service's own words for why it couldn't read the file, or null for any other
+     * failure. FastAPI answers 422 for a malformed request too, but then {@code detail} is a list.
+     */
+    private static String unreadableReason(HttpClientErrorException e) {
+        if (e.getStatusCode() != HttpStatus.UNPROCESSABLE_ENTITY) {
+            return null;
+        }
+        try {
+            JsonNode detail = JSON.readTree(e.getResponseBodyAsByteArray()).path("detail");
+            return detail.isTextual() ? detail.textValue() : null;
+        } catch (IOException notJson) {
+            return null;
         }
     }
 

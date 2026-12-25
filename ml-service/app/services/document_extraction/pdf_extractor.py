@@ -8,7 +8,7 @@ local_ner_parser.py.
 
 import io
 
-from app.services.document_extraction.base import ExtractedText
+from app.services.document_extraction.base import CANNOT_OPEN_MESSAGE, ExtractedText, UnreadableDocumentError
 
 # Hidden-text rules (_split_hidden_words). Text smaller than this many points
 # is unreadable on a printed or rendered page -- footnotes sit around 6-8 pt
@@ -48,23 +48,36 @@ class PdfTextExtractor:
     def extract(self, file_bytes: bytes) -> ExtractedText:
         """Extract all pages' visible text from a PDF's raw bytes,
         column-aware, counting the hidden words left out."""
-        # Imported lazily so pdfplumber only needs to be installed when a
-        # PDF is actually being parsed, matching the lazy-import pattern
-        # already used for the groq/google-genai/transformers SDKs.
-        import pdfplumber
-
         page_texts = []
         hidden_word_count = 0
+        for words, rects, width, height in _read_pages(file_bytes):
+            visible, hidden = _split_hidden_words(words, rects, width, height)
+            hidden_word_count += hidden
+            page_texts.append(_reorder_words_into_text(visible, width))
+        return ExtractedText("\n\n".join(page_texts), hidden_word_count)
+
+
+def _read_pages(file_bytes: bytes) -> list[tuple[list[dict], list[dict], float, float]]:
+    """(words, rects, width, height) of each page. Only pdfplumber's own work
+    happens inside the try, so a bug in our layout code is never reported as a
+    damaged file. A PDF can open and still fail on a later page."""
+    # Imported lazily so pdfplumber only needs to be installed when a
+    # PDF is actually being parsed, matching the lazy-import pattern
+    # already used for the groq/google-genai/transformers SDKs.
+    import pdfplumber
+
+    pages = []
+    try:
         with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
             for page in pdf.pages:
                 # extra_attrs also splits a run of text wherever its colour
                 # or size changes, so one hidden phrase never rides along
                 # inside a visible word.
                 words = page.extract_words(extra_attrs=["non_stroking_color", "size"])
-                visible, hidden = _split_hidden_words(words, page.rects, page.width, page.height)
-                hidden_word_count += hidden
-                page_texts.append(_reorder_words_into_text(visible, page.width))
-        return ExtractedText("\n\n".join(page_texts), hidden_word_count)
+                pages.append((words, page.rects, page.width, page.height))
+    except Exception as error:  # pdfminer raises many unrelated types on a damaged file
+        raise UnreadableDocumentError(CANNOT_OPEN_MESSAGE) from error
+    return pages
 
 
 def _split_hidden_words(

@@ -113,8 +113,8 @@ async function onUpload(fileInput, submitButton) {
     fileInput.value = '';
     submitButton.disabled = true;
   } catch (error) {
-    // The backend's message is specific where it matters -- an unsupported file format (415)
-    // or the AI engine being unavailable for an analysis (503) -- so prefer it.
+    // The backend's message is specific where it matters -- an unsupported file format (415),
+    // a damaged or scanned file (422) or the AI engine being unavailable for an analysis (503) -- so prefer it.
     showError(extractApiErrorMessage(error, 'Could not upload the resume. Please try again.'));
   } finally {
     setBusy(submitButton, false);
