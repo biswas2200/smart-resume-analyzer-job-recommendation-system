@@ -5,6 +5,7 @@ import io.minio.GetObjectResponse;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import okhttp3.Headers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -96,6 +98,25 @@ class ResumeStorageServiceTest {
         when(minioClient.getObject(any(GetObjectArgs.class))).thenThrow(new IOException("not found"));
 
         assertThatThrownBy(() -> storageService.read("missing/key"))
+                .isInstanceOf(ObjectStorageException.class)
+                .hasCauseInstanceOf(IOException.class);
+    }
+
+    @Test
+    void delete_removesTheObject() throws Exception {
+        storageService.delete("some/key");
+
+        ArgumentCaptor<RemoveObjectArgs> captor = ArgumentCaptor.forClass(RemoveObjectArgs.class);
+        verify(minioClient).removeObject(captor.capture());
+        assertThat(captor.getValue().bucket()).isEqualTo(BUCKET);
+        assertThat(captor.getValue().object()).isEqualTo("some/key");
+    }
+
+    @Test
+    void delete_wrapsAMinioFailureInAnObjectStorageException() throws Exception {
+        doThrow(new IOException("network down")).when(minioClient).removeObject(any());
+
+        assertThatThrownBy(() -> storageService.delete("some/key"))
                 .isInstanceOf(ObjectStorageException.class)
                 .hasCauseInstanceOf(IOException.class);
     }

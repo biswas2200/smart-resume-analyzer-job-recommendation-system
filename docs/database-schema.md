@@ -114,6 +114,8 @@ CREATE INDEX idx_feedback_recommendation_id ON feedback (recommendation_id);
 
 A re-analysis (`POST /resumes/{id}/reanalyze`, FR-12.7) updates the resume's `parsed_profiles` row in place and deletes-then-recreates its `recommendations` rows; `feedback` rows on the deleted recommendations go with them through `ON DELETE CASCADE`.
 
+Deleting a resume (`DELETE /resumes/{id}`, NFR-7.2) removes its `resumes` row; `parsed_profiles`, `recommendations` and `feedback` follow through `ON DELETE CASCADE`, and the stored file is removed in the same transaction. A new upload is numbered after the newest version left.
+
 ## 3. The EMA update, as implemented
 
 `SkillVectorService` (backend) applies `new_weight = α × new_signal + (1 − α) × old_weight` with `α = app.skill-vector.alpha` (default 0.3), where `new_signal` is the helpful ratio per skill computed by `FeedbackService` once a role has at least `app.skill-vector.feedback-threshold` (default 5) votes. One cycle, in SQL terms:

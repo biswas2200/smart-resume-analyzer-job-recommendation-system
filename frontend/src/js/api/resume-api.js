@@ -1,4 +1,4 @@
-import { get, post } from '../core/http.js';
+import { del, get, post } from '../core/http.js';
 
 // Backed by com.resumeanalyser.resume.ResumeController.
 
@@ -32,6 +32,14 @@ export function getParsedProfile(resumeId) {
  */
 export function reanalyze(resumeId) {
   return post(`/resumes/${encodeURIComponent(resumeId)}/reanalyze`);
+}
+
+/**
+ * Deletes a resume version for good, with its file, profile, role matches and feedback.
+ * Resolves to null (204).
+ */
+export function deleteResume(resumeId) {
+  return del(`/resumes/${encodeURIComponent(resumeId)}`);
 }
 
 /**

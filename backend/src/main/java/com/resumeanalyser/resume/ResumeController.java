@@ -10,6 +10,7 @@ import com.resumeanalyser.resume.mapper.ResumeMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -81,6 +82,18 @@ public class ResumeController {
     @PostMapping("/{id}/reanalyze")
     public ResumeDto reanalyze(@PathVariable UUID id, Authentication authentication) {
         return resumeMapper.toDto(resumeService.reanalyze(currentUser(authentication), id));
+    }
+
+    /**
+     * Deletes one of the signed-in user's resume versions with everything derived
+     * from it (NFR-7.2). There is no undo.
+     *
+     * @return 204 No Content; 404 if the user has no such resume
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable UUID id, Authentication authentication) {
+        resumeService.delete(currentUser(authentication), id);
+        return ResponseEntity.noContent().build();
     }
 
     /**

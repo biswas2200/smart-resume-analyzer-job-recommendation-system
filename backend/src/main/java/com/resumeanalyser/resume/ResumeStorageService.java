@@ -5,6 +5,7 @@ import io.minio.GetObjectArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -64,6 +65,20 @@ public class ResumeStorageService {
             return objectKey;
         } catch (Exception e) {
             throw new ObjectStorageException("Failed to store resume file: " + objectKey, e);
+        }
+    }
+
+    /**
+     * Removes a stored resume file for good. A key that no longer exists is not an
+     * error, so a deletion that failed half-way can simply be repeated.
+     *
+     * @param fileRef the object key returned by a previous {@link #store} call
+     */
+    public void delete(String fileRef) {
+        try {
+            minioClient.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(fileRef).build());
+        } catch (Exception e) {
+            throw new ObjectStorageException("Failed to delete stored resume file: " + fileRef, e);
         }
     }
 

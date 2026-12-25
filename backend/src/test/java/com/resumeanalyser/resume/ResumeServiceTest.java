@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -82,7 +84,7 @@ class ResumeServiceTest {
     @Test
     void upload_leavesNothingBehind_whenTheAnalysisFails() {
         User user = userWithRole(UserRole.USER);
-        when(resumeRepository.countByUser(user)).thenReturn(0);
+        when(resumeRepository.findTopByUserOrderByVersionDesc(user)).thenReturn(Optional.empty());
         when(mlServiceClient.analyzeFile(any(), anyString(), anyInt()))
                 .thenThrow(new MlServiceException("The AI engine is unavailable", false, true, null));
 
@@ -195,6 +197,51 @@ class ResumeServiceTest {
     }
 
     @Test
+    void delete_removesTheRowsAndTheStoredFile() {
+        User user = userWithRole(UserRole.USER);
+        Resume resume = storedResume(user);
+
+        resumeService.delete(user, resume.getId());
+
+        // Rows first: a storage failure then rolls them back, so the user can try again.
+        var order = inOrder(resumeRepository, storageService);
+        order.verify(resumeRepository).delete(resume);
+        order.verify(resumeRepository).flush();
+        order.verify(storageService).delete(resume.getFileRef());
+    }
+
+    @Test
+    void delete_failsWhenTheStoredFileCannotBeRemoved() {
+        User user = userWithRole(UserRole.USER);
+        Resume resume = storedResume(user);
+        doThrow(new ObjectStorageException("down", null)).when(storageService).delete(resume.getFileRef());
+
+        assertThatThrownBy(() -> resumeService.delete(user, resume.getId()))
+                .isInstanceOf(ObjectStorageException.class);
+    }
+
+    @Test
+    void delete_rejectsAResumeThatBelongsToSomeoneElse() {
+        Resume resume = storedResume(userWithRole(UserRole.USER));
+
+        assertThatThrownBy(() -> resumeService.delete(userWithRole(UserRole.USER), resume.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(resumeRepository, never()).delete(any());
+        verifyNoInteractions(storageService);
+    }
+
+    /** Versions 1 and 3 are left after deleting 2: counting them would hand out 3 again. */
+    @Test
+    void upload_afterADeletion_takesTheNumberAfterTheNewestVersion() {
+        User user = userWithRole(UserRole.USER);
+        stubSuccessfulUpload(user);
+        when(resumeRepository.findTopByUserOrderByVersionDesc(user))
+                .thenReturn(Optional.of(resumesWithVersions(3).get(0)));
+
+        assertThat(resumeService.upload(user, fakeFile()).getVersion()).isEqualTo(4);
+    }
+
+    @Test
     void filenameOf_recoversTheOriginalNameFromTheObjectKey() {
         assertThat(ResumeService.filenameOf("user-id/3-my-resume.pdf")).isEqualTo("my-resume.pdf");
         assertThat(ResumeService.filenameOf("user-id/1-resume")).isEqualTo("resume");
@@ -210,8 +257,17 @@ class ResumeServiceTest {
         assertThat(result).extracting(Resume::getVersion).containsExactly(1, 2, 3, 4, 5);
     }
 
+    private Resume storedResume(User owner) {
+        Resume resume = new Resume();
+        resume.setId(UUID.randomUUID());
+        resume.setUser(owner);
+        resume.setFileRef(owner.getId() + "/2-cv.pdf");
+        when(resumeRepository.findById(resume.getId())).thenReturn(Optional.of(resume));
+        return resume;
+    }
+
     private void stubSuccessfulUpload(User user) {
-        when(resumeRepository.countByUser(user)).thenReturn(0);
+        when(resumeRepository.findTopByUserOrderByVersionDesc(user)).thenReturn(Optional.empty());
         when(storageService.store(any(), anyInt(), anyString(), any())).thenReturn("object-key");
         when(resumeRepository.save(any(Resume.class))).thenAnswer(inv -> inv.getArgument(0));
         when(mlServiceClient.analyzeFile(any(), anyString(), anyInt()))

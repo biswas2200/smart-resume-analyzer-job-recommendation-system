@@ -1,4 +1,4 @@
-import { getParsedProfile, upload } from '../api/resume-api.js';
+import { deleteResume, getParsedProfile, upload } from '../api/resume-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, cloneTemplate, el, field, hide, renderChips, setBusy, setText, show } from '../core/dom.js';
 import { requireAuth } from '../core/session.js';
@@ -48,6 +48,9 @@ async function init() {
 
   submitButton.addEventListener('click', () => onUpload(fileInput, submitButton));
   byId('version-select').addEventListener('change', (event) => openVersion(event.target.value));
+  byId('delete-button').addEventListener('click', askToDelete);
+  byId('delete-cancel').addEventListener('click', () => byId('delete-dialog').close());
+  byId('delete-confirm').addEventListener('click', onDelete);
   byId('view-parsed').addEventListener('click', () => setPreview('parsed'));
   byId('view-original').addEventListener('click', () => setPreview('original'));
 
@@ -129,6 +132,63 @@ function renderVersionSelect() {
     ),
   );
   show(select, versions.length > 0);
+  show(byId('delete-button'), versions.length > 0);
+}
+
+/** Confirms first: deleting has no undo. The dialog names the version that is on screen. */
+function askToDelete() {
+  const resume = versions.find((candidate) => candidate.id === shownId);
+  if (!resume) {
+    return;
+  }
+  setText(byId('delete-title'), `Delete version ${resume.version}?`);
+  hide(byId('delete-error'));
+  byId('delete-dialog').showModal();
+}
+
+async function onDelete() {
+  const resume = versions.find((candidate) => candidate.id === shownId);
+  const confirmButton = byId('delete-confirm');
+  setBusy(confirmButton, true, 'Deleting…');
+  try {
+    await deleteResume(resume.id);
+  } catch (error) {
+    setText(byId('delete-error'), extractApiErrorMessage(error, 'Could not delete this version. Please try again.'));
+    show(byId('delete-error'));
+    return;
+  } finally {
+    setBusy(confirmButton, false);
+  }
+
+  byId('delete-dialog').close();
+  hide(byId('upload-error'));
+  versions = versions.filter((candidate) => candidate.id !== resume.id);
+  // The file card and the "Original file" preview may still show the deleted resume.
+  byId('resume-file').value = '';
+  chooseFile(null);
+  setText(byId('upload-success'), `Version ${resume.version} is deleted.`);
+  show(byId('upload-success'));
+  // The bin sits well below the message on a small screen.
+  byId('upload-success').scrollIntoView({ block: 'center' });
+  renderVersionSelect();
+  if (versions.length > 0) {
+    openVersion(versions.at(-1).id);
+  } else {
+    showNoVersions();
+  }
+}
+
+/** The page as it is before a first upload. */
+function showNoVersions() {
+  shownId = null;
+  renderVersions(versions);
+  history.replaceState(null, '', location.pathname);
+  hide(byId('profile-body'));
+  show(byId('profile-empty'));
+  hide(byId('paper-content'));
+  show(byId('paper-empty'));
+  setText(byId('preview-version'), '');
+  hide(byId('to-dashboard'));
 }
 
 async function openVersion(resumeId) {
@@ -173,7 +233,7 @@ function renderProfile(profile, resume) {
   setText(byId('kv-name'), profile.name || 'Not found');
   setText(byId('kv-email'), profile.email || 'Not found');
   setText(byId('kv-phone'), profile.phone || 'Not found');
-  setText(byId('kv-version'), `${resume.version} of ${versions.length}`);
+  setText(byId('kv-version'), String(resume.version));
   setText(byId('kv-uploaded'), formatDateTime(resume.uploadedAt));
   renderChips(byId('profile-skills'), skills);
   setText(byId('skills-count'), String(skills.length));

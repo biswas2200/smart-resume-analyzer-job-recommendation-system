@@ -74,7 +74,8 @@ public class ResumeService {
     public Resume upload(User user, MultipartFile file) {
         validate(file);
 
-        int nextVersion = resumeRepository.countByUser(user) + 1;
+        // From the newest version, not a count: after a deletion a count would repeat a number.
+        int nextVersion = resumeRepository.findTopByUserOrderByVersionDesc(user).map(Resume::getVersion).orElse(0) + 1;
         byte[] bytes = readBytes(file);
         // Analysed before anything is stored or saved: a failed analysis (the AI engine is
         // unavailable, an unsupported format) must not leave an empty version in the history.
@@ -130,6 +131,24 @@ public class ResumeService {
         recommendationService.replaceForResume(user, resume, analysis.matches());
 
         return resume;
+    }
+
+    /**
+     * Deletes one of the user's resume versions for good (NFR-7.2): the stored file, and with
+     * the row, through the schema's cascades, its parsed profile, recommendations and the
+     * feedback on them. The rows go first inside the transaction, so when the file can't be
+     * removed everything is kept and the user can try again.
+     *
+     * @throws ResourceNotFoundException if the resume doesn't exist or doesn't belong to this user
+     * @throws ObjectStorageException if the stored file can't be removed
+     */
+    @Transactional
+    public void delete(User user, UUID resumeId) {
+        Resume resume = ownedResume(user, resumeId);
+        resumeRepository.delete(resume);
+        resumeRepository.flush();
+        storageService.delete(resume.getFileRef());
+        log.info("Deleted resume {} (version {}) of user {}", resumeId, resume.getVersion(), user.getId());
     }
 
     /** Every version a user has uploaded, oldest first (FR-1.5). */

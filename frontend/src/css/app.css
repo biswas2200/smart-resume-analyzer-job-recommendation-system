@@ -98,6 +98,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-secondary:hover { background: var(--surface-2); color: var(--text); }
 .btn-ghost { background: transparent; color: var(--muted); }
 .btn-ghost:hover { background: var(--surface-2); color: var(--text); }
+.btn-danger { background: var(--red-soft); color: var(--red); }
+.btn-danger:hover { background: var(--red-soft); border-color: var(--red); color: var(--red); }
 .btn-sm { min-height: 32px; padding: 5px 11px; font-size: 13px; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -146,6 +148,15 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .alert { padding: 11px 14px; border-radius: 10px; font-size: 14px; border: 1px solid transparent; }
 .alert-error { background: var(--red-soft); color: var(--red); }
 .alert-success { background: var(--green-soft); color: var(--green); }
+.dialog {
+  width: min(440px, calc(100% - 32px)); margin: auto; padding: 24px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.dialog::backdrop { background: rgb(16 18 27 / 0.45); }
+.dialog h2 { margin-bottom: 8px; }
+.dialog .alert { margin-top: 14px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .alert-info { background: var(--accent-soft); color: var(--accent); }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; letter-spacing: -0.01em; }

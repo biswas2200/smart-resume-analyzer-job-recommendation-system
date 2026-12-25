@@ -33,7 +33,7 @@ public class Resume {
     @Column(name = "file_ref", nullable = false, columnDefinition = "TEXT")
     private String fileRef;
 
-    /** This upload's position in the user's upload history. Starts at 1 and only ever increases per user. */
+    /** This upload's position in the user's upload history. Starts at 1; a new upload takes the number after the newest version still kept, so deleting an older one leaves a gap. */
     @Column(nullable = false)
     private int version;
 

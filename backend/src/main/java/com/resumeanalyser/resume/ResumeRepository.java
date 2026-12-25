@@ -14,7 +14,4 @@ public interface ResumeRepository extends JpaRepository<Resume, UUID> {
 
     /** The most recently uploaded version for a user, if any. */
     Optional<Resume> findTopByUserOrderByVersionDesc(User user);
-
-    /** How many versions a user has already uploaded, used to assign the next version number. */
-    int countByUser(User user);
 }

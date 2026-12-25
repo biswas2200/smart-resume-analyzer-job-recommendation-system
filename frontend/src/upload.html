@@ -79,6 +79,7 @@
               <div class="card-head-actions">
                 <label class="sr-only" for="version-select">Resume version</label>
                 <select id="version-select" class="select" hidden></select>
+                <button class="btn btn-ghost btn-sm" id="delete-button" type="button" aria-label="Delete this version" title="Delete this version" hidden><i data-icon="trash"></i></button>
               </div>
             </div>
 
@@ -115,6 +116,16 @@
         </div>
       </div>
     </div>
+
+    <dialog class="dialog" id="delete-dialog" aria-labelledby="delete-title">
+      <h2 id="delete-title"></h2>
+      <p class="muted">This removes the file, what we read from it, its role matches and your feedback on them. It can't be undone.</p>
+      <div id="delete-error" class="alert alert-error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" id="delete-cancel" type="button" autofocus>Cancel</button>
+        <button class="btn btn-danger" id="delete-confirm" type="button">Delete</button>
+      </div>
+    </dialog>
 
     <template id="timeline-template">
       <li><p class="tl-what"><span data-field="what"></span><span class="muted" data-field="where"></span></p><p class="tl-when mono" data-field="when"></p></li>

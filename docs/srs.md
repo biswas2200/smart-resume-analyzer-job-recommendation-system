@@ -310,7 +310,7 @@ The application stack and training workloads are hosted on Google Cloud Platform
 
 ### 5.7 Data protection and privacy
 - NFR-7.1 Uploaded resumes contain PII and shall not be used to train any third-party model beyond the scoped opt-in API calls.
-- NFR-7.2 Users shall be able to request deletion of their uploaded resumes and derived data.
+- NFR-7.2 Users shall be able to request deletion of their uploaded resumes and derived data. [Implemented per resume version: `DELETE /resumes/{id}` removes the stored file, parsed profile, recommendations and feedback; skill weights already learned from that feedback are aggregates and stay. Account deletion planned]
 - NFR-7.3 *(revised)* Uploaded resumes shall be encrypted at rest in object storage (MinIO / S3) and access controlled via JWT authentication.
 
 ### 5.8 Reproducibility
