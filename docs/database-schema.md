@@ -109,7 +109,8 @@ CREATE INDEX idx_feedback_recommendation_id ON feedback (recommendation_id);
 |---|---|
 | `V2__add_explanation_source.sql` | `parsed_profiles.explanation_source VARCHAR(20)`: `'template'` or `'llm'` (FR-5.4). |
 | `V3__domains_and_locks.sql` | `parsed_profiles.domain`, `domain_name`, `domain_confidence`, `domain_engine` (`local`/`llm`), `domain_tier` (since dropped by V9), `recommendations_locked BOOLEAN`, `lock_reason`: what `domain_classifier.py` detected and whether the AI engine could not be used (FR-12.6). `roles.domain VARCHAR(64)` (+ index): which domain's catalogue a role comes from. Existing rows default to `engineering` / `local` / unlocked. |
-| `V4__ai_allowance.sql`, `V9__single_tier.sql` | V4 added the per-account AI allowance counters (`users.ai_period`, `users.ai_analyses_used`); V9 removes them and `parsed_profiles.domain_tier`, and turns any `PREMIUM_USER` into `USER`: there is one version of the product. |
+| `V9__single_tier.sql` | Removes `parsed_profiles.domain_tier` and turns any `PREMIUM_USER` into `USER`: there is one version of the product. There is no V4: it added per-account AI allowance counters and was removed with them. |
+| `V11__lowercase_emails.sql` | Lower-cases `users.email` and adds a unique index on `lower(email)`: one account per address, whatever its case. Stops with a message if two accounts already differ only by case. |
 
 A re-analysis (`POST /resumes/{id}/reanalyze`, FR-12.7) updates the resume's `parsed_profiles` row in place and deletes-then-recreates its `recommendations` rows; `feedback` rows on the deleted recommendations go with them through `ON DELETE CASCADE`.
 
