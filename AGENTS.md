@@ -23,7 +23,7 @@ production-ready beta; don't call anything 1.0.
 | Module | Stack | Port |
 |---|---|---|
 | `ml-service/` | Python 3.12, FastAPI, PyTorch/transformers, sentence-transformers | 8000 |
-| `backend/` | Java 21, Spring Boot 3.3, Spring Security (JWT), JPA, Flyway (V1-V9), PostgreSQL, MinIO | 8080 |
+| `backend/` | Java 21, Spring Boot 3.3, Spring Security (JWT), JPA, Flyway (V1-V11, no V4), PostgreSQL, MinIO | 8080 |
 | `frontend/` | HTML, one CSS file, vanilla JS ES modules, no build step | 4200 |
 | `deploy/` | Docker Compose + Caddy for a single VM | |
 | `docs/` | MkDocs site: SRS, HLD/LLD, DFD, schema, UML | |
@@ -120,7 +120,7 @@ green: backend and frontend tests.
 - Never commit secrets: `deploy/.env` stays on the server, `.env` files are
   ignored.
 - Commit and push only when asked. Work on a branch and open a PR to
-  `master`.
+  `main`.
 - Match the surrounding code: plain names, short comments that say why,
   tests next to every change.
 

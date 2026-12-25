@@ -1,13 +1,13 @@
-# Runs every module's tests on each pull request to master and on each push
-# to master. The three jobs run in parallel, so a frontend change never waits
+# Runs every module's tests on each pull request to main and on each push
+# to main. The three jobs run in parallel, so a frontend change never waits
 # on the ML service's install.
 name: CI
 
 on:
   pull_request:
-    branches: [master]
+    branches: [main]
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 # A newer push to the same branch or PR cancels the run it replaces.
@@ -23,6 +23,20 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # An empty database for MigrationsTest: every migration must apply to it.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: migrations
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -46,6 +60,8 @@ jobs:
           cache: maven
 
       - name: Run tests
+        env:
+          MIGRATION_TEST_DB_URL: jdbc:postgresql://localhost:5432/migrations
         run: mvn -B -q test
 
       - name: Keep test reports
