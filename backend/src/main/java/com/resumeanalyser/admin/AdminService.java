@@ -1,5 +1,6 @@
 package com.resumeanalyser.admin;
 
+import com.resumeanalyser.account.Emails;
 import com.resumeanalyser.account.User;
 import com.resumeanalyser.account.UserRepository;
 import com.resumeanalyser.account.UserRole;
@@ -23,7 +24,7 @@ public class AdminService {
 
     /** Looks an account up by its login email, for the admin UI's "find user" step. */
     public UserDto findByEmail(String email) {
-        return userRepository.findByEmail(email)
+        return userRepository.findByEmail(Emails.normalize(email))
                 .map(this::toDto)
                 .orElseThrow(() -> new ResourceNotFoundException("No user with email " + email));
     }

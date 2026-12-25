@@ -1,5 +1,6 @@
 package com.resumeanalyser.auth;
 
+import com.resumeanalyser.account.Emails;
 import com.resumeanalyser.account.User;
 import com.resumeanalyser.account.UserRepository;
 import com.resumeanalyser.account.UserRole;
@@ -17,7 +18,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Business logic behind the two public auth endpoints: creating a new account
@@ -48,7 +48,7 @@ public class AuthService {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.adminEmails = adminEmails.stream()
-                .map(e -> e.trim().toLowerCase(Locale.ROOT))
+                .map(Emails::normalize)
                 .filter(e -> !e.isEmpty())
                 .toList();
     }
@@ -63,12 +63,13 @@ public class AuthService {
      */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
-            throw new EmailAlreadyInUseException(request.email());
+        String email = Emails.normalize(request.email());
+        if (userRepository.existsByEmail(email)) {
+            throw new EmailAlreadyInUseException(email);
         }
 
         User user = new User();
-        user.setEmail(request.email());
+        user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user = userRepository.save(promoteIfBootstrapAdmin(user));
 
@@ -94,7 +95,7 @@ public class AuthService {
      */
     User promoteIfBootstrapAdmin(User user) {
         if (user.getRole() != UserRole.ADMIN
-                && adminEmails.contains(user.getEmail().trim().toLowerCase(Locale.ROOT))) {
+                && adminEmails.contains(Emails.normalize(user.getEmail()))) {
             user.setRole(UserRole.ADMIN);
         }
         return user;

@@ -8,7 +8,7 @@ recommendations and feedback.
 
 | Module | Endpoints | Notes |
 |---|---|---|
-| `auth` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Stateless JWT, bcrypt passwords, RBAC roles; `/me` reads the role fresh from the database so a role change is visible immediately. Emails in `APP_ADMIN_EMAILS` become ADMIN on register/login |
+| `auth` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Stateless JWT, bcrypt passwords, RBAC roles; `/me` reads the role fresh from the database so a role change is visible immediately. Emails are stored and looked up in lower case. Emails in `APP_ADMIN_EMAILS` become ADMIN on register/login |
 | `admin` | `GET /admin/users?email=`, `PATCH /admin/users/{id}/role` (ADMIN only) | Look an account up and set its role (`USER` / `ADMIN`); there are no tiers |
 | `resume` | `POST /resumes`, `GET /resumes`, `GET /resumes/{id}/profile`, `POST /resumes/{id}/reanalyze` | Validates + stores the file (PDF or DOCX), calls the ML service's `POST /analyze-file` once per upload (five roles, AI engine for any field); `reanalyze` re-reads the stored file and re-runs it (how a result locked at upload time is recovered) |
 | `recommendation` | `GET /recommendations/dashboard` | Composite read view assembled from the latest resume's persisted analysis: detected domain, ATS score, roles (or a lock with `lockReason`), explanation |

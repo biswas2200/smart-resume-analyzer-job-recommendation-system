@@ -1,5 +1,6 @@
 package com.resumeanalyser.auth;
 
+import com.resumeanalyser.account.Emails;
 import com.resumeanalyser.account.User;
 import com.resumeanalyser.account.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -27,13 +28,13 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     /**
      * Looks up an account by email and adapts it into the shape Spring Security understands.
      *
-     * @param email the login email being authenticated (Spring Security's "username" concept)
+     * @param email the login email being authenticated, in any case (Spring Security's "username" concept)
      * @return a Spring Security user with the account's password hash and role-based authority
      * @throws UsernameNotFoundException if no account has that email
      */
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmail(Emails.normalize(email))
                 .orElseThrow(() -> new UsernameNotFoundException("No user with email " + email));
 
         return org.springframework.security.core.userdetails.User

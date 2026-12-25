@@ -16,12 +16,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -93,5 +96,38 @@ class AuthServiceTest {
         var response = service.register(new RegisterRequest("owner@example.com", "password123"));
 
         assertThat(response.user().role()).isEqualTo(UserRole.USER);
+    }
+
+    /** Otherwise "OWNER@..." would be a second account that also matches the admin list. */
+    @Test
+    void register_rejectsAnotherSpellingOfARegisteredEmail() {
+        when(userRepository.existsByEmail("owner@example.com")).thenReturn(true);
+        AuthService service = serviceWithAdmins("owner@example.com");
+
+        assertThatThrownBy(() -> service.register(new RegisterRequest("OWNER@Example.com", "password123")))
+                .isInstanceOf(EmailAlreadyInUseException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void register_storesTheEmailInLowerCase() {
+        stubRegistration();
+
+        var response = serviceWithAdmins().register(new RegisterRequest("Asha@Example.com", "password123"));
+
+        assertThat(response.user().email()).isEqualTo("asha@example.com");
+    }
+
+    @Test
+    void loadingAnAccountIgnoresTheCaseOfTheEmail() {
+        User user = new User();
+        user.setEmail("asha@example.com");
+        user.setPasswordHash("hash");
+        user.setRole(UserRole.USER);
+        when(userRepository.findByEmail("asha@example.com")).thenReturn(Optional.of(user));
+
+        UserDetails details = new UserDetailsServiceImpl(userRepository).loadUserByUsername(" Asha@Example.com ");
+
+        assertThat(details.getUsername()).isEqualTo("asha@example.com");
     }
 }
