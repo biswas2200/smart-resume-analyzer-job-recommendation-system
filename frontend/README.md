@@ -66,9 +66,9 @@ src/
     api/                       one module per backend controller
       auth-api.js  resume-api.js  recommendation-api.js  feedback-api.js  jobs-api.js
     components/
-      shell.js                 the sidebar: account, navigation, resume versions, mobile drawer
+      app-shell.js                 the sidebar: account, navigation, resume versions, mobile drawer
       icons.js                 the SVG icon sprite and icon()
-      signed-in.js             "already signed in" panel on the sign-in pages
+      signed-in-panel.js             "already signed in" panel on the sign-in pages
     pages/
       landing.js  login.js  register.js  upload.js  dashboard.js  jobs.js  saved.js
                                one script per HTML page
@@ -76,7 +76,7 @@ src/
       jobs-rules.js            jobs request, match band, location, workplace, job-type and
                                posted labels, safe links for feed URLs, saved-job grouping
                                (pure, unit-tested)
-      insights.js              ATS check wording, fixes and points, score band, next steps,
+      dashboard-insights.js              ATS check wording, fixes and points, score band, next steps,
                                new matches, score change (pure, unit-tested)
 tests/                         node --test suites for the pure modules
 ```
@@ -100,8 +100,8 @@ suggestions) is written with `textContent`, never `innerHTML`. A resume that con
 
 ### ATS checks
 
-`insights.js` holds a readable name, the points and a "how to fix" line for each check the ML
-service runs (`ml-service/app/services/ats_score.py`). Keep its weights in step with
+`dashboard-insights.js` holds a readable name, the points and a "how to fix" line for each check the ML
+service runs (`ml-service/app/services/ats_scorer.py`). Keep its weights in step with
 `BASE_CHECK_WEIGHTS` and `KEYWORD_WEIGHT` there. A check the frontend doesn't know is still
 shown, with its name tidied up and no points.
 

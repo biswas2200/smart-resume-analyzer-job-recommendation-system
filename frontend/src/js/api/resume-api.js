@@ -7,7 +7,7 @@ import { del, get, post } from '../core/http.js';
  * it synchronously, so by the time this resolves the parsed profile and recommendations exist.
  * Resolves to a `ResumeDto`: `{ id, userId, fileRef, version, uploadedAt }`.
  */
-export function upload(file) {
+export function uploadResume(file) {
   const formData = new FormData();
   formData.append('file', file);
   return post('/resumes', { formData });

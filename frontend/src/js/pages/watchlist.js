@@ -11,7 +11,7 @@ import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, cloneTemplate, el, field, setBusy, setText, show } from '../core/dom.js';
 import { requireAuth } from '../core/session.js';
 import { hydrateIcons, icon } from '../components/icons.js';
-import { renderShell } from '../components/shell.js';
+import { renderShell } from '../components/app-shell.js';
 import { safeLink } from './jobs-rules.js';
 import {
   DIRECTORY_FILTERS,

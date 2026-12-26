@@ -1,6 +1,6 @@
 package com.resumeanalyser.auth;
 
-import com.resumeanalyser.account.Emails;
+import com.resumeanalyser.account.EmailNormalizer;
 import com.resumeanalyser.account.User;
 import com.resumeanalyser.account.UserRepository;
 import com.resumeanalyser.account.UserRole;
@@ -48,7 +48,7 @@ public class AuthService {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.adminEmails = adminEmails.stream()
-                .map(Emails::normalize)
+                .map(EmailNormalizer::normalize)
                 .filter(e -> !e.isEmpty())
                 .toList();
     }
@@ -63,7 +63,7 @@ public class AuthService {
      */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        String email = Emails.normalize(request.email());
+        String email = EmailNormalizer.normalize(request.email());
         if (userRepository.existsByEmail(email)) {
             throw new EmailAlreadyInUseException(email);
         }
@@ -95,7 +95,7 @@ public class AuthService {
      */
     User promoteIfBootstrapAdmin(User user) {
         if (user.getRole() != UserRole.ADMIN
-                && adminEmails.contains(Emails.normalize(user.getEmail()))) {
+                && adminEmails.contains(EmailNormalizer.normalize(user.getEmail()))) {
             user.setRole(UserRole.ADMIN);
         }
         return user;

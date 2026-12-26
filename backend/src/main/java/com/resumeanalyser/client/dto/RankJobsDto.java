@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * The ML service's job ranking ({@code POST /rank-jobs}, see
- * {@code ml-service/app/services/job_rank.py}): a resume's skills and its
+ * {@code ml-service/app/services/job_ranker.py}): a resume's skills and its
  * best-matched role titles against jobs with their stored skills.
  */
 public final class RankJobsDto {

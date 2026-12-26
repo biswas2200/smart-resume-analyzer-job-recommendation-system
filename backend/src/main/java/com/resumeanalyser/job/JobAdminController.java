@@ -2,7 +2,7 @@ package com.resumeanalyser.job;
 
 import com.resumeanalyser.job.dto.AddCompanyRequest;
 import com.resumeanalyser.job.dto.CompanyDto;
-import com.resumeanalyser.job.dto.CompanyFactsBatch;
+import com.resumeanalyser.job.dto.CompanyFactsBatchRequest;
 import com.resumeanalyser.job.dto.JobsStatusDto;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -18,7 +18,7 @@ import java.util.List;
 
 /**
  * Admin controls for job collection. The long tasks run in the background
- * ({@link JobsRunner}): they answer 202 at once, or 409 if one is already
+ * ({@link JobIngestionScheduler}): they answer 202 at once, or 409 if one is already
  * running; {@code GET /admin/jobs/status} shows progress.
  */
 @RestController
@@ -26,12 +26,12 @@ import java.util.List;
 @PreAuthorize("hasRole('ADMIN')")
 public class JobAdminController {
 
-    private final JobsRunner runner;
+    private final JobIngestionScheduler runner;
     private final CompanyService companyService;
     private final CompanyRepository companies;
     private final JobPostingRepository postings;
 
-    public JobAdminController(JobsRunner runner, CompanyService companyService,
+    public JobAdminController(JobIngestionScheduler runner, CompanyService companyService,
                               CompanyRepository companies, JobPostingRepository postings) {
         this.runner = runner;
         this.companyService = companyService;
@@ -103,7 +103,7 @@ public class JobAdminController {
      * we already have, matched on website domain. Up to 5,000 rows a call, as {@code {"companies": [...]}}.
      */
     @PostMapping("/companies/facts")
-    public CompanyService.FactsSummary companyFacts(@Valid @RequestBody CompanyFactsBatch batch) {
+    public CompanyService.FactsSummary companyFacts(@Valid @RequestBody CompanyFactsBatchRequest batch) {
         return companyService.applyFacts(batch.companies());
     }
 

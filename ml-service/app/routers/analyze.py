@@ -21,10 +21,10 @@ from app.models.schemas import (
     ParseRequest,
     ParseResponse,
 )
-from app.services import ats_score, jd_match, matcher, pipeline
+from app.services import analysis_pipeline, ats_scorer, jd_matcher, role_matcher
 from app.services.domain_classifier import detect_domain
 from app.services.fingerprint import engine_fingerprint
-from app.services.parser import parse_resume
+from app.services.resume_parser import parse_resume
 
 router = APIRouter()
 
@@ -47,9 +47,9 @@ def detect(request: ParseRequest) -> DomainDetection:
 @router.post("/match")
 def match(request: MatchRequest) -> MatchResponse:
     """Rank one domain's roles against an already-known skill list by
-    embedding cosine similarity (see matcher.py) -- for a caller that has
+    embedding cosine similarity (see role_matcher.py) -- for a caller that has
     skills but not raw resume text, e.g. a profile-edit flow."""
-    matches = matcher.match_roles(request.skills, top_n=request.top_n, domain=request.domain)
+    matches = role_matcher.match_roles(request.skills, top_n=request.top_n, domain=request.domain)
     return MatchResponse(matches=matches, engine_fingerprint=engine_fingerprint())
 
 
@@ -57,16 +57,16 @@ def match(request: MatchRequest) -> MatchResponse:
 def match_jd(request: JdMatchRequest) -> JdMatchResponse:
     """How well an already-extracted skill set covers one pasted job
     description: score, matched/missing JD skills and the closest catalogue
-    role (see jd_match.py). Deterministic, no LLM -- the backend exposes it
+    role (see jd_matcher.py). Deterministic, no LLM -- the backend exposes it
     as POST /resumes/{id}/jd-match."""
-    return jd_match.match_jd(request.skills, request.jd_text, domain=request.domain)
+    return jd_matcher.match_jd(request.skills, request.jd_text, domain=request.domain)
 
 
 @router.post("/ats-score")
 def score(request: AtsScoreRequest) -> AtsScoreResponse:
     """Deterministic ATS compatibility score for raw resume text (see
-    ats_score.py) -- no parsing or matching, just the rule-based checks."""
-    return ats_score.score_resume(request.resume_text, request.target_keywords)
+    ats_scorer.py) -- no parsing or matching, just the rule-based checks."""
+    return ats_scorer.score_resume(request.resume_text, request.target_keywords)
 
 
 @router.post("/analyze")
@@ -74,8 +74,8 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
     """Full pipeline in one call: detect domain, ATS-score, parse, match
     roles, find skill gaps, and explain -- or lock recommendations when the
     domain needs the AI engine and this request may not use it (see
-    services/pipeline.py). The text-in counterpart to upload.py's
+    services/analysis_pipeline.py). The text-in counterpart to upload.py's
     analyze_file()."""
-    return pipeline.analyze_text(
+    return analysis_pipeline.analyze_text(
         request.resume_text, top_n=request.top_n
     )

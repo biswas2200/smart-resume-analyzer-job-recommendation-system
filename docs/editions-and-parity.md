@@ -48,7 +48,7 @@ Three things in the ML service (as of commit `9f8b7a0`) break parity:
 |---|---|---|
 | Explanation always calls Groq/Gemini; no API key means no result, and LLM outputs are not reproducible | `app/services/explainer.py` | `TemplateExplainer` is the default; `EXPLAINER_BACKEND=llm` is opt-in |
 | Models are downloaded unpinned from HuggingFace at first run | `app/services/embeddings.py`, `app/services/local_ner_parser.py` | Pin `revision=<sha>`, export to ONNX, bake into the image, hash into the fingerprint |
-| Scores rounded to 4 dp after sorting; cross-CPU drift (~1e-5) can flip near-ties | `app/services/matcher.py` | Round to 2 dp before sorting, tie-break by role name |
+| Scores rounded to 4 dp after sorting; cross-CPU drift (~1e-5) can flip near-ties | `app/services/role_matcher.py` | Round to 2 dp before sorting, tie-break by role name |
 
 ## 3. Restaged pipeline (why it fits on a small PC)
 

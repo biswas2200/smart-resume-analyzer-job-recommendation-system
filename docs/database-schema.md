@@ -143,7 +143,7 @@ History stays queryable (`ORDER BY version_timestamp`) for FR-7.4, and the parti
 
 ## 5. Mapping to the ML service
 
-The ML service does not read PostgreSQL. Roles and skills reach it as files: `role_skills.json` / `skill_taxonomy.json` today, plus `weights_snapshot.json` after step 3 (so the weighted mean in `matcher.py` uses the same numbers on the web and in Community). The file boundary is deliberate. It lets the Community image run with no database and no network and still use the weights learned on the web.
+The ML service does not read PostgreSQL. Roles and skills reach it as files: `role_skills.json` / `skill_taxonomy.json` today, plus `weights_snapshot.json` after step 3 (so the weighted mean in `role_matcher.py` uses the same numbers on the web and in Community). The file boundary is deliberate. It lets the Community image run with no database and no network and still use the weights learned on the web.
 
 ## Related documents
 

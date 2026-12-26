@@ -62,7 +62,7 @@ public class JobPosting {
     /**
      * The skills the posting asks for, extracted by the ML service and reused
      * for every user's ranking; null until extracted (or after the
-     * description changed). See {@link JobSkillService}.
+     * description changed). See {@link JobSkillExtractionService}.
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")

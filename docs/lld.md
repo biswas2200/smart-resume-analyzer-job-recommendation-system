@@ -15,15 +15,15 @@ ml-service/app/
 ├── services/
 │   ├── document_extraction/  # DocumentTextExtractor Protocol, PdfTextExtractor, registry
 │   ├── sectioner.py        # headings → {skills, experience, education, other}
-│   ├── dictionary_skills.py# whole-text taxonomy phrase matching (token-based, see file docstring)
-│   ├── parser.py           # text → ResumeProfile; local NER (default) | LLM (opt-in)
+│   ├── dictionary_skill_extractor.py# whole-text taxonomy phrase matching (token-based, see file docstring)
+│   ├── resume_parser.py           # text → ResumeProfile; local NER (default) | LLM (opt-in)
 │   ├── local_ner_parser.py # NER scoped to Experience/Education, merged with dictionary skills
-│   ├── normalizer.py       # raw skill → canonical
+│   ├── skill_normalizer.py       # raw skill → canonical
 │   ├── embeddings.py       # sentence-transformers wrapper (still the hot path -- no precomputed vector table yet)
-│   ├── weights.py          # loads weights_snapshot.json if present; DEFAULT_WEIGHT=1.0 otherwise
-│   ├── matcher.py          # weighted mean (weights.py) + cosine, round(2)+tie-break by role name
-│   ├── ats_score.py        # rule-based rubric
-│   ├── gap_analysis.py     # missing-skill projection
+│   ├── skill_weights.py          # loads weights_snapshot.json if present; DEFAULT_WEIGHT=1.0 otherwise
+│   ├── role_matcher.py          # weighted mean (skill_weights.py) + cosine, round(2)+tie-break by role name
+│   ├── ats_scorer.py        # rule-based rubric
+│   ├── gap_analyzer.py     # missing-skill projection
 │   ├── fingerprint.py      # engine_fingerprint: taxonomy content hash + configured model identifiers
 │   ├── explainer.py        # TemplateExplainer (default) | LLMExplainer, falls back to template on LLM failure
 │   └── llm_client.py       # LLMClient Protocol + Groq/Gemini implementations
@@ -94,14 +94,14 @@ sequenceDiagram
     participant R as upload.py
     participant X as document_extraction
     participant S as sectioner.py
-    participant D as dictionary_skills.py
-    participant P as parser.py → local_ner_parser.py
-    participant N as normalizer.py
-    participant M as matcher.py
+    participant D as dictionary_skill_extractor.py
+    participant P as resume_parser.py → local_ner_parser.py
+    participant N as skill_normalizer.py
+    participant M as role_matcher.py
     participant Em as embeddings.py
-    participant W as weights.py
-    participant A as ats_score.py
-    participant G as gap_analysis.py
+    participant W as skill_weights.py
+    participant A as ats_scorer.py
+    participant G as gap_analyzer.py
     participant E as explainer.py
     participant L as llm_client.py
 
@@ -141,7 +141,7 @@ The vector-table lookup (step 2 of [Editions & Parity §7](editions-and-parity.m
 
 ## 4. Matching algorithm
 
-`matcher.match_roles(raw_skills, top_n)`:
+`role_matcher.match_roles(raw_skills, top_n)`:
 
 1. `normalize_skills(raw_skills)`: dedupe and canonicalize, preserving order.
 2. Candidate vector = mean of each canonical skill's vector via `embeddings.embed(...)`, called live per request. *(planned, step 2)* `skill_vectors.npy[index[skill]]`, with `embed()` only for skills not in the table.
@@ -153,7 +153,7 @@ Complexity: O(k) embedding calls (still live, not table lookups until step 2) + 
 
 ## 5. ATS scoring rubric
 
-`ats_score.score_resume(resume_text, target_keywords, hidden_word_count)` runs independent, additive checks:
+`ats_scorer.score_resume(resume_text, target_keywords, hidden_word_count)` runs independent, additive checks:
 
 | Check | Weight | Method |
 |---|---|---|

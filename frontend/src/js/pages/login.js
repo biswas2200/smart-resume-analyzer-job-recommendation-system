@@ -2,7 +2,7 @@ import { login } from '../api/auth-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, hide, setBusy, setFieldError, setText, show } from '../core/dom.js';
 import { validateEmail, validateLoginPassword } from '../core/validation.js';
-import { offerToContinue } from '../components/signed-in.js';
+import { offerToContinue } from '../components/signed-in-panel.js';
 
 // Sign in to an existing account, backed by `POST /auth/login`.
 

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 /**
- * Mirrors the ML service's {@code JdMatchResponse} (services/jd_match.py):
+ * Mirrors the ML service's {@code JdMatchResponse} (services/jd_matcher.py):
  * a deterministic score for one resume against one pasted job description,
  * with the JD's recognised skills split into matched and missing.
  */

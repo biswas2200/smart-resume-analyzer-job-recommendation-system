@@ -1,5 +1,5 @@
 """Thin, swappable interface over whichever LLM provider is configured.
-parser.py and explainer.py depend on the LLMClient Protocol below rather
+resume_parser.py and explainer.py depend on the LLMClient Protocol below rather
 than any specific SDK directly, so tests can inject a mock and run with no
 network access or credentials, and so adding a new provider never requires
 touching the two files that actually use one.
@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 
 class LLMClient(Protocol):
     """Anything that can turn a (system prompt, user prompt) pair into a
-    single text completion. The narrow shape lets parser.py/explainer.py
+    single text completion. The narrow shape lets resume_parser.py/explainer.py
     stay provider-agnostic and lets tests supply a fake implementation.
     The keyword options are cost controls the callers know and the client
     applies however its SDK spells them: `purpose` labels the call in the
@@ -110,7 +110,7 @@ def estimate_cost_usd(prompt_tokens: int, output_tokens: int, thinking_tokens: i
 class UsageLedger:
     """Process-wide record of every LLM call: running totals since start,
     the most recent calls, and -- through request_scope() -- the calls made
-    while one analysis ran, so services/pipeline.py can return that
+    while one analysis ran, so services/analysis_pipeline.py can return that
     request's own usage in its response. Thread-safe: FastAPI runs the sync
     endpoints in a thread pool.
     """
@@ -156,7 +156,7 @@ class UsageLedger:
 
     def over_daily_budget(self) -> bool:
         """True once today's estimated spend has reached
-        Settings.llm_daily_budget_usd (0 = no budget). services/pipeline.py
+        Settings.llm_daily_budget_usd (0 = no budget). services/analysis_pipeline.py
         consults this before letting a request use the AI
         engine. Process-local: a soft brake, not a bill.
         """

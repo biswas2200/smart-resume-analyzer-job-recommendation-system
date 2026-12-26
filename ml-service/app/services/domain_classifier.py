@@ -28,7 +28,7 @@ call out. Two signals, both already available offline:
 
 score = 0.4 * headline-to-role + 0.4 * opening-to-role + 0.2 * cosine to the
 domain description, rounded to 4 dp before the argmax with a name tie-break
-(the same drift-proofing as matcher.py). The dictionary share still decides the
+(the same drift-proofing as role_matcher.py). The dictionary share still decides the
 engineering override above and is reported by `hits`, but no longer enters the
 score: it only ever added the generic business tools every domain shares. The
 reported confidence is the winner's score relative to the runner-up, so
@@ -45,7 +45,7 @@ import numpy as np
 from app.config import DATA_DIR
 from app.models.schemas import DomainDetection
 from app.services import embeddings
-from app.services.dictionary_skills import GENERAL_TAXONOMY_PATH, TAXONOMY_PATH, find_skills
+from app.services.dictionary_skill_extractor import GENERAL_TAXONOMY_PATH, TAXONOMY_PATH, find_skills
 
 DOMAINS_PATH = DATA_DIR / "domains.json"
 GENERAL_ROLES_PATH = DATA_DIR / "role_skills_general.json"

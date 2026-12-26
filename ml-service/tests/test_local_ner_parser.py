@@ -364,7 +364,7 @@ def test_parse_resume_local_merges_dictionary_skills_with_ner_detected_skills():
         return [_entity("Skills", "Kubernetes")]
 
     # "Python" only appears in a Skills section a headings-based NER pass
-    # would never see (see the scoping test above); dictionary_skills.py
+    # would never see (see the scoping test above); dictionary_skill_extractor.py
     # finds it anyway since it scans the whole resume text.
     text = "\n".join(["Skills", "Python", "Experience", "Engineer at Acme Corp"])
 
