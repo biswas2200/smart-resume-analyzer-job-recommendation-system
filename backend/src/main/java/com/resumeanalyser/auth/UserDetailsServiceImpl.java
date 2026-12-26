@@ -1,6 +1,6 @@
 package com.resumeanalyser.auth;
 
-import com.resumeanalyser.account.Emails;
+import com.resumeanalyser.account.EmailNormalizer;
 import com.resumeanalyser.account.User;
 import com.resumeanalyser.account.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -34,7 +34,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
      */
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(Emails.normalize(email))
+        User user = userRepository.findByEmail(EmailNormalizer.normalize(email))
                 .orElseThrow(() -> new UsernameNotFoundException("No user with email " + email));
 
         return org.springframework.security.core.userdetails.User

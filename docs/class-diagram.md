@@ -110,7 +110,7 @@ classDiagram
         +split(resume_text) Sections
     }
     class DictionarySkillExtractor {
-        <<dictionary_skills.py*>>
+        <<dictionary_skill_extractor.py*>>
         +find_skills(resume_text) list~str~
     }
     class Explainer {
@@ -127,14 +127,14 @@ classDiagram
         +explain(...) str
     }
     class VectorTable {
-        <<matcher.py*>>
+        <<role_matcher.py*>>
         -ndarray skill_vectors
         -ndarray role_vectors
         -dict weights
         +lookup(skill) ndarray
     }
     class ResumeParser {
-        <<parser.py>>
+        <<resume_parser.py>>
         +parse_resume(resume_text, client) ResumeProfile
     }
     class LocalNerResumeParser {
@@ -142,7 +142,7 @@ classDiagram
         +parse_resume_local(resume_text, ner_pipeline) ResumeProfile
     }
     class SkillNormalizer {
-        <<normalizer.py>>
+        <<skill_normalizer.py>>
         +normalize_skill(raw_skill) str
         +normalize_skills(raw_skills) list~str~
     }
@@ -152,15 +152,15 @@ classDiagram
         +cosine_similarity(a, b) float
     }
     class RoleMatcher {
-        <<matcher.py>>
+        <<role_matcher.py>>
         +match_roles(raw_skills, top_n) list~RoleMatch~
     }
     class AtsScorer {
-        <<ats_score.py>>
+        <<ats_scorer.py>>
         +score_resume(resume_text, target_keywords) AtsScoreResponse
     }
     class GapAnalyzer {
-        <<gap_analysis.py>>
+        <<gap_analyzer.py>>
         +analyze_gaps(matches) list~GapAnalysis~
     }
 

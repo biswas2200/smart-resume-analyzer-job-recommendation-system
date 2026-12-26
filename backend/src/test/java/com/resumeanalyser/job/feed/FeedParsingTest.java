@@ -23,7 +23,7 @@ class FeedParsingTest {
 
     @Test
     void lever_readsLocationsCommitmentListsAndCreatedAt() throws Exception {
-        List<FeedPosting> postings = LeverFeed.parse(read("""
+        List<FeedPosting> postings = LeverJobFeedClient.parse(read("""
                 [{"id": "abc-1", "text": "Backend Engineer",
                   "categories": {"commitment": "Full Time", "department": "Engineering", "team": "Payments",
                                  "location": "bengaluru", "allLocations": ["bengaluru", "hyderabad"]},
@@ -48,7 +48,7 @@ class FeedParsingTest {
 
     @Test
     void lever_treatsUnspecifiedWorkplaceAsUnknown_andFallsBackToTeam() throws Exception {
-        FeedPosting posting = LeverFeed.parse(read("""
+        FeedPosting posting = LeverJobFeedClient.parse(read("""
                 [{"id": "x", "text": "Analyst", "categories": {"team": "Finance", "location": "Bangalore"},
                   "workplaceType": "unspecified", "hostedUrl": "https://jobs.lever.co/a/x"}]
                 """)).get(0);
@@ -61,7 +61,7 @@ class FeedParsingTest {
 
     @Test
     void greenhouse_readsLocationAndOffices_andUnescapesTheHtmlContent() throws Exception {
-        List<FeedPosting> postings = GreenhouseFeed.parse(read("""
+        List<FeedPosting> postings = GreenhouseJobFeedClient.parse(read("""
                 {"jobs": [{"id": 4018, "title": "SDE II",
                   "location": {"name": "Bengaluru-VTP, India"},
                   "offices": [{"name": "Bengaluru-VTP", "location": "Bengaluru-VTP, India"}, {"name": "Pune", "location": ""}],
@@ -82,7 +82,7 @@ class FeedParsingTest {
 
     @Test
     void ashby_skipsUnlistedJobs_andNormalisesWorkplaceAndEmploymentType() throws Exception {
-        List<FeedPosting> postings = AshbyFeed.parse(read("""
+        List<FeedPosting> postings = AshbyJobFeedClient.parse(read("""
                 {"apiVersion": "1", "jobs": [
                   {"id": "j1", "title": "Data Engineer", "location": "Bengaluru",
                    "secondaryLocations": [{"location": "Remote - India"}],
@@ -106,8 +106,8 @@ class FeedParsingTest {
 
     @Test
     void anUnexpectedShape_yieldsNoPostings_ratherThanAnError() throws Exception {
-        assertThat(LeverFeed.parse(read("{\"ok\": false}"))).isEmpty();
-        assertThat(GreenhouseFeed.parse(read("[]"))).isEmpty();
-        assertThat(AshbyFeed.parse(read("{}"))).isEmpty();
+        assertThat(LeverJobFeedClient.parse(read("{\"ok\": false}"))).isEmpty();
+        assertThat(GreenhouseJobFeedClient.parse(read("[]"))).isEmpty();
+        assertThat(AshbyJobFeedClient.parse(read("{}"))).isEmpty();
     }
 }

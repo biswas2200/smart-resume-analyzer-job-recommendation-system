@@ -28,17 +28,17 @@ class LocationAndDomainsTest {
 
     @Test
     void normalize_keepsTheHostWithoutWww() {
-        assertThat(Domains.normalize("https://www.Groww.in/about")).isEqualTo("groww.in");
-        assertThat(Domains.normalize("cred.club")).isEqualTo("cred.club");
-        assertThat(Domains.normalize("http://careers.flipkart.com")).isEqualTo("careers.flipkart.com");
-        assertThat(Domains.normalize("not a site")).isNull();
-        assertThat(Domains.normalize("")).isNull();
+        assertThat(WebDomainNormalizer.normalize("https://www.Groww.in/about")).isEqualTo("groww.in");
+        assertThat(WebDomainNormalizer.normalize("cred.club")).isEqualTo("cred.club");
+        assertThat(WebDomainNormalizer.normalize("http://careers.flipkart.com")).isEqualTo("careers.flipkart.com");
+        assertThat(WebDomainNormalizer.normalize("not a site")).isNull();
+        assertThat(WebDomainNormalizer.normalize("")).isNull();
     }
 
     @Test
     void brandLabel_skipsCountrySecondLevels() {
-        assertThat(Domains.brandLabel("groww.in")).isEqualTo("groww");
-        assertThat(Domains.brandLabel("tatamotors.co.in")).isEqualTo("tatamotors");
-        assertThat(Domains.brandLabel("careers.flipkart.com")).isEqualTo("flipkart");
+        assertThat(WebDomainNormalizer.brandLabel("groww.in")).isEqualTo("groww");
+        assertThat(WebDomainNormalizer.brandLabel("tatamotors.co.in")).isEqualTo("tatamotors");
+        assertThat(WebDomainNormalizer.brandLabel("careers.flipkart.com")).isEqualTo("flipkart");
     }
 }

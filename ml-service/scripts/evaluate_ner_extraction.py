@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.services.local_ner_parser import parse_resume_local  # noqa: E402
 from app.services.sectioner import split_sections  # noqa: E402
-from app.services.dictionary_skills import find_skills  # noqa: E402
+from app.services.dictionary_skill_extractor import find_skills  # noqa: E402
 
 DATASET_PATH = (
     Path(__file__).resolve().parent.parent.parent

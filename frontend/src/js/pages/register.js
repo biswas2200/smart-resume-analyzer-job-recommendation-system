@@ -2,7 +2,7 @@ import { register } from '../api/auth-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, hide, setBusy, setFieldError, setText, show } from '../core/dom.js';
 import { validateConfirmPassword, validateEmail, validateNewPassword } from '../core/validation.js';
-import { offerToContinue } from '../components/signed-in.js';
+import { offerToContinue } from '../components/signed-in-panel.js';
 
 // Create an account, backed by `POST /auth/register`. A successful registration returns a
 // token, so the new user goes straight on to upload a resume.

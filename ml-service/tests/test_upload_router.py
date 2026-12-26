@@ -89,7 +89,7 @@ def test_analyze_file_runs_the_pipeline_on_the_extracted_text(monkeypatch):
         return _sentinel_analysis()
 
     monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: fake_extractor)
-    monkeypatch.setattr(upload.pipeline, "analyze_text", fake_analyze_text)
+    monkeypatch.setattr(upload.analysis_pipeline, "analyze_text", fake_analyze_text)
 
     response = client.post(
         "/analyze-file?top_n=2",
@@ -118,7 +118,7 @@ def test_analyze_file_ignores_the_old_tier_parameters(monkeypatch):
         return _sentinel_analysis()
 
     monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: _FakeExtractor(RESUME_TEXT))
-    monkeypatch.setattr(upload.pipeline, "analyze_text", fake_analyze_text)
+    monkeypatch.setattr(upload.analysis_pipeline, "analyze_text", fake_analyze_text)
 
     response = client.post(
         "/analyze-file?tier=gold&llm_allowed=true", files={"file": ("r.pdf", io.BytesIO(b"x"), "application/pdf")}
@@ -134,7 +134,7 @@ def test_llm_unavailable_is_a_503(monkeypatch):
         raise LLMUnavailableError("GOOGLE_CLOUD_PROJECT is not set")
 
     monkeypatch.setattr(upload, "get_extractor_for_filename", lambda filename: _FakeExtractor(RESUME_TEXT))
-    monkeypatch.setattr(upload.pipeline, "analyze_text", unavailable)
+    monkeypatch.setattr(upload.analysis_pipeline, "analyze_text", unavailable)
 
     response = client.post(
         "/analyze-file", files={"file": ("r.pdf", io.BytesIO(b"x"), "application/pdf")}

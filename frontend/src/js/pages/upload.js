@@ -1,10 +1,10 @@
-import { deleteResume, getParsedProfile, upload } from '../api/resume-api.js';
+import { deleteResume, getParsedProfile, uploadResume } from '../api/resume-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, cloneTemplate, el, field, hide, renderChips, setBusy, setText, show } from '../core/dom.js';
 import { requireAuth } from '../core/session.js';
 import { validateResumeFile } from '../core/validation.js';
 import { hydrateIcons } from '../components/icons.js';
-import { renderShell, renderVersions } from '../components/shell.js';
+import { renderShell, renderVersions } from '../components/app-shell.js';
 
 // The resume analyzer: upload a PDF/DOCX as a new resume version (FR-1.5), preview it, and show
 // what was read from it. The left column is the resume as we read it (or the original PDF, for
@@ -101,7 +101,7 @@ async function onUpload(fileInput, submitButton) {
   setBusy(submitButton, true, 'Analysing…');
   show(byId('upload-loader'));
   try {
-    const resume = await upload(file);
+    const resume = await uploadResume(file);
     versions = [...versions, resume];
     renderVersionSelect();
     await openVersion(resume.id);

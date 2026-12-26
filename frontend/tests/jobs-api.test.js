@@ -2,7 +2,7 @@ import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { API_BASE_URL } from '../src/js/config.js';
-import { getRecommended, getSaved, saveJob, unsaveJob } from '../src/js/api/jobs-api.js';
+import { getRecommendedJobs, getSavedJobs, saveJob, unsaveJob } from '../src/js/api/jobs-api.js';
 
 // jobs-api.js goes through http.js, which only needs localStorage, location and fetch.
 Object.defineProperty(globalThis, 'localStorage', {
@@ -20,13 +20,13 @@ beforeEach(() => {
   };
 });
 
-test('getRecommended asks for ranked jobs with the filters', async () => {
-  await getRecommended({ q: 'data', workplace: 'hybrid' });
+test('getRecommendedJobs asks for ranked jobs with the filters', async () => {
+  await getRecommendedJobs({ q: 'data', workplace: 'hybrid' });
   assert.deepEqual(calls, [{ url: `${API_BASE_URL}/jobs/recommended?q=data&workplace=hybrid&limit=50`, method: 'GET', body: undefined }]);
 });
 
-test('getSaved lists the saved jobs', async () => {
-  await getSaved();
+test('getSavedJobs lists the saved jobs', async () => {
+  await getSavedJobs();
   assert.equal(calls[0].url, `${API_BASE_URL}/jobs/saved`);
 });
 

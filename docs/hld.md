@@ -24,14 +24,14 @@ Modules in `ml-service/app/`; `*` marks planned ones.
 | `routers/upload.py` | `POST /parse-file`, `/analyze-file`. Dispatches to a `DocumentTextExtractor` by extension. | No |
 | `services/document_extraction/` | `DocumentTextExtractor` Protocol + `PdfTextExtractor` (pdfplumber, column-aware) + registry. | No |
 | `services/sectioner.py`* | Heading-based segmentation into Skills / Experience / Education / other; whole-text fallback. | No |
-| `services/dictionary_skills.py`* | Aho-Corasick match of taxonomy variants over the text; deterministic, linear time. | No |
-| `services/parser.py` | Text → `ResumeProfile`; routes to local NER (default) or LLM (`PARSER_BACKEND=llm`). | Opt-in |
+| `services/dictionary_skill_extractor.py`* | Aho-Corasick match of taxonomy variants over the text; deterministic, linear time. | No |
+| `services/resume_parser.py` | Text → `ResumeProfile`; routes to local NER (default) or LLM (`PARSER_BACKEND=llm`). | Opt-in |
 | `services/local_ner_parser.py` | Runs the pinned NER model on the Experience/Education sections*, chunked under the 512-token limit; clusters flat entities into records; regex email/phone/dates. | No |
-| `services/normalizer.py` | Raw skill → canonical taxonomy entry. | No |
+| `services/skill_normalizer.py` | Raw skill → canonical taxonomy entry. | No |
 | `services/embeddings.py` | sentence-transformers wrapper; at runtime only for out-of-taxonomy skills once vectors are precomputed*. | No |
-| `services/matcher.py` | Candidate vector vs. each role vector (precomputed table*, weights snapshot*), cosine similarity, round to 2 dp before sort*, tie-break by role name*; matched/missing as exact set ops. | No |
-| `services/ats_score.py` | Rule-based ATS rubric; every point traceable to a named check. | No |
-| `services/gap_analysis.py` | Projects `missing_skills` per matched role. | No |
+| `services/role_matcher.py` | Candidate vector vs. each role vector (precomputed table*, weights snapshot*), cosine similarity, round to 2 dp before sort*, tie-break by role name*; matched/missing as exact set ops. | No |
+| `services/ats_scorer.py` | Rule-based ATS rubric; every point traceable to a named check. | No |
+| `services/gap_analyzer.py` | Projects `missing_skills` per matched role. | No |
 | `services/explainer.py` | `TemplateExplainer`* (default) renders matched/missing + ATS breakdown; `LLMExplainer` for `explainer=llm`. Neither can change a number. | Only `llm` |
 | `services/llm_client.py` | `LLMClient` Protocol + `GroqLLMClient` / `GeminiLLMClient`. | n/a |
 | `config.py` | Settings; `ENGINE_VERSION`* and `engine_fingerprint`* (engine version + hashes of NER model, vector table, taxonomy, weights snapshot). | n/a |

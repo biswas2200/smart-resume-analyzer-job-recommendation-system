@@ -53,7 +53,7 @@ def analysed(monkeypatch) -> list[str]:
         texts.append(resume_text)
         raise RuntimeError("stop here")
 
-    monkeypatch.setattr(upload.pipeline, "analyze_text", record)
+    monkeypatch.setattr(upload.analysis_pipeline, "analyze_text", record)
     monkeypatch.setattr(upload, "parse_resume", record)
     return texts
 

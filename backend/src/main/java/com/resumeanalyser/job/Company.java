@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * A company we read jobs from. Its jobs come from its hiring tool's public
  * feed ({@link #atsProvider} + {@link #atsSlug}), refreshed by
- * {@link JobRefreshService}. Identified by {@link #domain}, so the same
+ * {@link JobFeedSyncService}. Identified by {@link #domain}, so the same
  * company added twice under different spellings stays one row.
  */
 @Entity

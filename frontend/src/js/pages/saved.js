@@ -1,9 +1,9 @@
-import { getSaved, saveJob, unsaveJob } from '../api/jobs-api.js';
+import { getSavedJobs, saveJob, unsaveJob } from '../api/jobs-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, cloneTemplate, el, field, setText, show } from '../core/dom.js';
 import { requireAuth } from '../core/session.js';
 import { hydrateIcons } from '../components/icons.js';
-import { renderShell } from '../components/shell.js';
+import { renderShell } from '../components/app-shell.js';
 import { SAVED_STATUSES, groupSaved, locationLabel, postedLabel, safeLink, workplaceLabel } from './jobs-rules.js';
 
 // Saved jobs, grouped by where each application stands (Saved → Applied → Interviewing →
@@ -22,7 +22,7 @@ if (requireAuth()) {
 async function load() {
   showStatus('loading');
   try {
-    saved = await getSaved();
+    saved = await getSavedJobs();
     render();
   } catch (error) {
     showStatus('error', extractApiErrorMessage(error, 'Please check your connection and try again.'));

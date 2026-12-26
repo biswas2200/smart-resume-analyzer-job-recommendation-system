@@ -6,7 +6,7 @@ import logging
 
 from fastapi.testclient import TestClient
 
-from app.logging_setup import RequestIdFilter, request_id_from, request_id_var
+from app.logging_config import RequestIdFilter, request_id_from, request_id_var
 from app.main import app
 
 client = TestClient(app)

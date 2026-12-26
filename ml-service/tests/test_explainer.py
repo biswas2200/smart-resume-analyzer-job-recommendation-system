@@ -1,5 +1,5 @@
 """Tests explainer.py's backend selection and template rendering. The LLM
-path (via a mocked client) is covered by test_pipeline.py; this file covers
+path (via a mocked client) is covered by test_analysis_pipeline.py; this file covers
 what's new here: the deterministic TemplateExplainer that's now the default
 (FR-5.4), and the NFR-3.1 fallback to it when the LLM backend fails.
 """

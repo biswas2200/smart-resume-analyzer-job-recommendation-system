@@ -1,7 +1,7 @@
 """Measure what an analysis really costs against what ml-service/
 README.md assumes.
 
-Runs the full pipeline (services/pipeline.py) over the
+Runs the full pipeline (services/analysis_pipeline.py) over the
 bundled sample resumes -- or the files you pass -- and prints, per call,
 the token counts the provider reported and the price they work out to
 next to the pre-call estimate (characters / 4). Nothing here is special-
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.config import get_settings  # noqa: E402
-from app.services import explainer, parser  # noqa: E402
+from app.services import explainer, resume_parser  # noqa: E402
 from app.services.document_extraction.registry import get_extractor_for_filename  # noqa: E402
 from app.services.domain_classifier import detect_domain  # noqa: E402
 from app.services.llm_client import ledger  # noqa: E402
@@ -59,11 +59,11 @@ def _pre_call_estimate(resume_text: str, domain_name: str) -> dict[str, dict[str
     """What the two prompts will roughly cost before sending anything:
     prompt sizes measured exactly (chars/4), outputs from the README table."""
     settings = get_settings()
-    system = parser.SYSTEM_PROMPT + (
+    system = resume_parser.SYSTEM_PROMPT + (
         f"\nThe resume belongs to the {domain_name} field: list the skills, "
         "certifications, tools and licences that matter in that field."
     )
-    body = parser.compact_resume_text(resume_text, settings.llm_max_input_chars)
+    body = resume_parser.compact_resume_text(resume_text, settings.llm_max_input_chars)
     return {
         "extract": {
             "prompt_tokens": _estimate_tokens(system) + _estimate_tokens(body),
@@ -137,12 +137,12 @@ def main() -> int:
             continue
 
         # Imported here so --dry-run never loads the pipeline's heavier deps.
-        from app.services import pipeline
+        from app.services import analysis_pipeline
 
         passes = 2 if args.repeat else 1
         for n in range(passes):
             started = time.perf_counter()
-            response = pipeline.analyze_text(text, top_n=args.top_n)
+            response = analysis_pipeline.analyze_text(text, top_n=args.top_n)
             elapsed = time.perf_counter() - started
             usage = response.llm_usage
             if usage is None:

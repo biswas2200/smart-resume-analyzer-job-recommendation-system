@@ -6,7 +6,7 @@ import { get, post } from '../core/http.js';
  * Records whether the candidate found a recommendation helpful. Resolves to a `FeedbackDto`:
  * `{ id, recommendationId, skillVectorVersionId, helpful, createdAt }`.
  */
-export function submit(recommendationId, helpful) {
+export function submitFeedback(recommendationId, helpful) {
   return post('/feedback', { json: { recommendationId, helpful } });
 }
 
