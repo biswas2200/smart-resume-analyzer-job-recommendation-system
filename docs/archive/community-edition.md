@@ -6,7 +6,7 @@
 
 ## 1. Overview of the archived edition
 
-The Community Edition was planned as a fully offline, self-hosted distribution of the Career OS for Engineering & Technology resumes. It would run entirely on a user's own PC from a single Docker image or CLI, with no internet access, no cloud credentials and no API costs.
+The Community Edition was planned as a fully offline, self-hosted distribution of the app for Engineering & Technology resumes. It would run entirely on a user's own PC from a single Docker image or CLI, with no internet access, no cloud credentials and no API costs.
 
 ### Main characteristics (archived)
 * Delivery: a multi-architecture Docker image (`--network none`) plus a standalone CLI.

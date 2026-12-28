@@ -1,9 +1,47 @@
 # ML service
 
-FastAPI service implementing the resume analysis pipeline: parsing,
-skill normalization, embedding-based role matching, ATS scoring, gap
-analysis, and explanation generation. Design notes and setup instructions
-also live in the separate `docs/` project (see the repo root README).
+FastAPI service that reads resumes and does all the scoring: field detection, ATS checks, role
+matching, gaps, advice, job description match and job ranking. It has no database. Requirements and
+design are in [`../docs/`](../docs/index.md).
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu  # CPU-only, much smaller than the default
+pip install -r requirements.txt
+cp .env.example .env
+python -m pytest -q    # the NER model and LLM calls are mocked; the embedding model is downloaded once
+uvicorn app.main:app --reload
+```
+
+The service needs the trained NER model in `models/ner/teacher-run1/` and refuses to start if its
+weights don't match the pin. Unzip the model archive there, or let the service download it on the
+first start (needs `gcloud auth application-default login` and access to the project bucket).
+Without either, use the public base model, which is less accurate:
+
+```ini
+NER_MODEL_NAME=yashpwr/resume-ner-bert
+NER_MODEL_REVISION=3ea6ecf44274c0947b6e627bd36c32ec0e8c3eb8
+NER_MODEL_GCS_URI=
+```
+
+Set `GOOGLE_CLOUD_PROJECT` for advice written by Gemini, or `LLM_PROVIDER=none` for the template.
+
+## Endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /analyze-file`, `POST /analyze` | Full analysis of a file, or of text |
+| `POST /parse-file`, `POST /parse` | Profile only |
+| `POST /detect-domain`, `POST /ats-score`, `POST /match` | One step of the analysis |
+| `POST /match-jd` | Skills against a pasted job description |
+| `POST /extract-job-skills`, `POST /rank-jobs`, `POST /market-demand` | Live jobs |
+| `PUT /weights-snapshot` | Installs new skill weights |
+| `GET /health` | Status and engine fingerprint |
+| `GET /llm-usage`, `POST /llm-usage/reset` | LLM tokens and cost |
+
+A file that can't be opened, or has under 20 words, is refused with 422; another file type with 415.
 
 The backend (`../backend/`) calls this service's `POST /analyze-file`
 once per resume upload -- a multipart file (PDF or DOCX) in, the full
@@ -40,29 +78,29 @@ result back with `PUT /weights-snapshot`, which writes
 `app/data/domains.json` lists every job domain the service knows, each with an
 `engine` (`local` or `llm`).
 `services/domain_classifier.py` assigns one to every resume deterministically
-(dictionary hits + MiniLM similarity to the domain descriptions -- never an
-LLM), and `services/analysis_pipeline.py` then routes:
+(dictionary hits, MiniLM similarity of the headline and opening to the field's
+roles, and a small trained classifier, `domain_head.npz` -- never an LLM), and `services/analysis_pipeline.py` then routes:
 
 | Domain engine | What happens |
 |---|---|
 | `local` (every domain as shipped) | local NER + dictionary parse, deterministic match against the domain's catalogue, Gemini coaching narrative (a deterministic template if the AI engine is unavailable). Engineering keeps the NER model's skill spans; every other field uses the all-domain dictionary plus the Skills section, because the model was trained on IT resumes |
 | `llm` (opt-in, by flipping a domain's `engine` in `domains.json`) | Gemini extraction, deterministic match, Gemini narrative; `ai_extraction_used=true` unless it was a cache hit |
-| `llm`, with `LLM_PROVIDER=none` (Community Edition) | ATS + domain + local profile card; `recommendations_locked=true`, `lock_reason=community_edition`, no client is ever built |
+| `llm`, with `LLM_PROVIDER=none` | ATS + domain + local profile card; `recommendations_locked=true`, `lock_reason=community_edition`, no client is ever built |
 | `llm`, past `LLM_DAILY_BUDGET_USD` | same, with `lock_reason=ai_budget_exhausted` until the next UTC day |
 
 Every caller is treated the same. Because every shipped domain is `local`, nothing is locked and no upload needs Google credentials; the `llm` rows only apply if an operator flips a domain. `LLM_DAILY_BUDGET_USD` (off by default) is the operator's brake for that case.
 
-`scripts/evaluate_resume_categories.py` measures how the local pipeline reads real resumes from every field (the LiveCareer set in `../datasets/`, not in git): jobs, degrees and colleges found, skills, role matches and domain agreement. On 192 resumes it found a job in 100%, a degree in 97% (86% with a college) and five role matches in 100%, at about 1.2 s a resume, with no LLM. The category labels are loose, so the domain-agreement figure (about 50%, from 42% before the role-level classifier) is a trend, not accuracy.
+`scripts/evaluate_resume_categories.py` measures how the local pipeline reads real resumes from every field (the LiveCareer set in `../datasets/`, not in git): jobs, degrees and colleges found, skills, role matches and domain agreement. On 192 resumes it found a job in 100%, a degree in 97% (86% with a college) and five role matches in 100%, at about 1.2 s a resume, with no LLM. The category labels are loose, so its domain-agreement figure (about 50%) is a trend, not accuracy. Against Gemini's labels on 597 resumes, agreement is about 76% (`services/domain_classifier.py`, `scripts/evaluate_domain_labels.py`).
 
 Role catalogues: `app/data/role_skills.json` (engineering, curated) and
-`app/data/role_skills_general.json` (the 22 other domains, 12 roles each, built
+`app/data/role_skills_general.json` (the 22 other domains, 260 roles, built
 by `scripts/build_general_catalogue.py` from the LinkedIn postings dataset in
 `../datasets/` -- re-run it and review the diff to change the catalogue; the
 build is byte-reproducible). Non-IT engineers (mechanical, civil, electrical,
 chemical, ...) have their own `core_engineering` domain: the builder's
 `PRE_EXCLUSION_RULES` keep those titles before the software/IT exclusion, and
-the classifier's engineering fast path only counts *software* taxonomy skills,
-so a SolidWorks/ETAP/HYSYS resume never lands on the local pipeline.
+the classifier's engineering rule only counts *software* taxonomy skills,
+so a SolidWorks/ETAP/HYSYS resume is not matched against software roles.
 
 Resume parsing runs fully offline by default (a local NER model, no
 credentials or network call needed) -- see `PARSER_BACKEND` in `.env.example`.
@@ -73,50 +111,38 @@ at start-up from the project bucket (`NER_MODEL_GCS_URI`, read with ADC) and
 refuses to start unless the weights match the pin. To fetch it by hand, with
 the smaller distilled student, run `scripts/fetch_ner_models.sh`. The public
 copies on Hugging Face (`training/PUBLISH-HF.md`) are not used by the app.
-Only the AI-engine paths (the LLM coaching narrative in `explainer.py`, and
-LLM extraction when `PARSER_BACKEND=llm`) call an LLM -- Gemini on Vertex AI,
-authenticated with **Google Application Default Credentials**. There is no
-API key anywhere in this service: run `gcloud auth application-default login`
+Only the coaching narrative in `explainer.py`, and the optional LLM
+extraction, call an LLM -- Gemini on Vertex AI,
+authenticated with **Google Application Default Credentials**. Google access never
+uses an API key: run `gcloud auth application-default login`
 once on a dev machine (or attach a service account on GCP) and set
 `GOOGLE_CLOUD_PROJECT`.
 
-Quick start:
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu  # CPU-only, much smaller than the CUDA default
-pip install -r requirements.txt
-cp .env.example .env   # set GOOGLE_CLOUD_PROJECT (only needed for the AI-engine (LLM) paths -- parsing is offline by default)
-gcloud auth application-default login   # once; ADC is the only Google credential this service uses
-pytest tests/          # no credentials/network needed, LLM calls and the NER model are mocked
-uvicorn app.main:app --reload
-```
-
 ## LLM cost: what is assumed, and how to check it
 
-Only the AI-engine paths call an LLM, and every call goes through
+Every LLM call goes through
 `services/llm_client.py`, which applies the same cost controls whatever the
 provider:
 
 | Control | Where | Default |
 |---|---|---|
 | Thinking off (`thinking_budget=0`) -- thinking tokens are billed as output, 8x the input rate | `GeminiLLMClient._generate` | `GEMINI_THINKING_BUDGET=0` |
-| Whitespace-compacted, length-capped resume text in the extraction prompt | `parser.compact_resume_text` | `LLM_MAX_INPUT_CHARS=16000` |
+| Whitespace-compacted, length-capped resume text in the extraction prompt | `resume_parser.compact_resume_text` | `LLM_MAX_INPUT_CHARS=16000` |
 | JSON mode + `temperature=0` for extraction (no fences/prose to pay for; same JSON for the same resume) | `_generate` | always |
 | Bounded output: prompt asks for compact fields / <=180 words, plus hard `max_output_tokens` | `resume_parser.py`, `explainer.py` | `3072` / `600` tokens |
 | Gaps block dropped from the narrative prompt (it duplicated each match's `missing` list) | `explainer._build_user_prompt` | always |
 | In-process completion cache keyed by (provider, model, options, prompts) | `_ProviderClient.complete` | `LLM_CACHE_SIZE=256` |
-| Usage ledger: token counts from each response, priced with `LLM_*_USD_PER_1M` | `UsageLedger` | `0.30` / `2.50` per 1M |
+| Usage ledger: token counts from each response, priced with `LLM_*_USD_PER_1M` | `UsageLedger` | `0.10` / `0.40` per 1M |
 
 **Cost per analysis -- assumed, then measured** (thinking off, the two-page
 samples in `scripts/samples/`, list prices, 2026-09-14):
 
 | Call | Prompt tokens | Output tokens | `gemini-2.5-flash` ($0.30 / $2.50 per 1M) | `gemini-2.5-flash-lite` ($0.10 / $0.40 per 1M) |
 |---|---|---|---|---|
-| `extract` (non-engineering only) | 826-891 | 453-511 | $0.0014-0.0015 | $0.00027-0.00028 |
+| `extract` (only for a field set to `llm`; none is) | 826-891 | 453-511 | $0.0014-0.0015 | $0.00027-0.00028 |
 | `narrate` (every analysis) | 279-282 | 118-151 | $0.00045 | $0.00008 |
-| **Non-engineering** (extraction + narrative) | | | **~$0.0019** | **~$0.00035** |
-| **Engineering** (narrative only) | | | ~$0.00045 | ~$0.00008 |
+| **With LLM extraction** (not used as shipped) | | | **~$0.0019** | **~$0.00035** |
+| **Every analysis as shipped** (narrative only) | | | ~$0.00045 | ~$0.00008 |
 | Any locked result | 0 | 0 | 0 | 0 |
 
 The pre-measurement assumption was ~$0.0024 on `gemini-2.5-flash`; the first

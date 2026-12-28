@@ -54,7 +54,7 @@ By leveraging **Google Cloud Platform (GCP)** and the allocated **$300 GCP credi
 * **Student Model:** 6-layer `distilbert/distilbert-base-cased` (pinned `6ea8117`). Distillation compares teacher and student token by token, so the student must share the teacher's cased 28,996-token vocabulary, and this one does, byte for byte. Uncased students (`distilbert-base-uncased`, `MiniLM-L6-H384-uncased`) split text differently from the first token (107 vs 91 tokens on the first 400 characters of a DataTurks resume) and drop capitalisation, which names and employers depend on.
 * **Objective:** Knowledge distillation combining:
   $$\mathcal{L} = \alpha \cdot \text{KL}(\text{student}, \text{teacher}) + (1 - \alpha) \cdot \text{CrossEntropy}(\text{labels})$$
-* **Outcome:** Reduces the NER model from 107.7M to 65.2M parameters, 431 MB to 261 MB in fp32 (int8 quantization at export shrinks it further; measure it then), and must **beat the measured baseline**: 60 % field macro F1 on the DataTurks held-out half and 64 % on the unseen LiveCareer sample (`supporting-docs/ml-pipeline.md`).
+* **Outcome:** Reduces the NER model from 107.7M to 65.2M parameters, 431 MB to 261 MB in fp32 (int8 quantization at export shrinks it further; measure it then), and must **beat the measured baseline**: 60 % field macro F1 on the DataTurks held-out half and 64 % on the unseen LiveCareer sample ([RESULTS.md](RESULTS.md)).
 
 #### Track A run order (on the GPU VM)
 

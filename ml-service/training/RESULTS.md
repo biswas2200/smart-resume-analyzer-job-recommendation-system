@@ -1,5 +1,9 @@
 # NER training results
 
+> **Current state:** run 1's `teacher` has been in use since engine 0.5.0 (2026-10-20). With the parser of
+> engine 0.5.5 it scores 85 % (DataTurks) and 91 % (unseen LiveCareer). Later parser changes have not been
+> scored. The sections below are a log in date order, so early ones describe the situation at that time.
+
 ## Run 1 (2026-10-09/10)
 
 Track A of [README.md](README.md), run on an L4 GPU VM in asia-southeast1-b.

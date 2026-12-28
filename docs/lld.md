@@ -1,223 +1,205 @@
 # Low-level design (LLD)
 
-Module-level design for the ML service / core engine (`ml-service/`) and the backend (`backend/`). Steps 1 to 3 of the [implementation order](editions-and-parity.md#7-implementation-order) (core engine self-containment, the restaged pipeline and the weights snapshot) are implemented in code, as is part of step 5 (tier-gated explainer and history limit). Anything tagged *(planned, step N)* either needs a real run that hasn't been done yet (ONNX model export and content-hash pinning, GCP deployment, generating golden-suite fixtures, training a model) or isn't built. The standalone offline Community Docker image is archived in [`docs/archive/community-edition.md`](archive/community-edition.md).
+Modules, endpoints and algorithms of the ML service and the backend, as they are in the code.
 
 ## 1. Module map
 
 ```
 ml-service/app/
-├── main.py                 # FastAPI app; analyze_router + upload_router; GET /health + engine_fingerprint
-├── config.py               # Settings (.env); explainer_backend, engine_version, model revisions
-├── models/schemas.py       # Pydantic contracts incl. EngineFingerprint, AnalyzeRequest.explainer
+├── main.py                          FastAPI app, request log, GET /health
+├── config.py                        settings from .env
+├── logging_config.py                log format and request ids
+├── models/schemas.py                request and response models
 ├── routers/
-│   ├── analyze.py          # POST /parse /match /ats-score /analyze
-│   └── upload.py           # POST /parse-file /analyze-file (+ explainer query param)
+│   ├── analyze.py                   endpoints that take text
+│   ├── upload.py                    endpoints that take a file
+│   ├── jobs.py                      job skills, ranking, demand, weights
+│   └── llm_usage.py                 LLM token and cost totals
 ├── services/
-│   ├── document_extraction/  # DocumentTextExtractor Protocol, PdfTextExtractor, registry
-│   ├── sectioner.py        # headings → {skills, experience, education, other}
-│   ├── dictionary_skill_extractor.py# whole-text taxonomy phrase matching (token-based, see file docstring)
-│   ├── resume_parser.py           # text → ResumeProfile; local NER (default) | LLM (opt-in)
-│   ├── local_ner_parser.py # NER scoped to Experience/Education, merged with dictionary skills
-│   ├── skill_normalizer.py       # raw skill → canonical
-│   ├── embeddings.py       # sentence-transformers wrapper (still the hot path -- no precomputed vector table yet)
-│   ├── skill_weights.py          # loads weights_snapshot.json if present; DEFAULT_WEIGHT=1.0 otherwise
-│   ├── role_matcher.py          # weighted mean (skill_weights.py) + cosine, round(2)+tie-break by role name
-│   ├── ats_scorer.py        # rule-based rubric
-│   ├── gap_analyzer.py     # missing-skill projection
-│   ├── fingerprint.py      # engine_fingerprint: taxonomy content hash + configured model identifiers
-│   ├── explainer.py        # TemplateExplainer (default) | LLMExplainer, falls back to template on LLM failure
-│   └── llm_client.py       # LLMClient Protocol + Groq/Gemini implementations
-└── data/
-    ├── skill_taxonomy.json # canonical → [variants]
-    ├── role_skills.json    # [{role, skills[]}]
-    ├── skill_vectors.npy   # (planned, step 2) taxonomy × 384 -- not yet generated, needs a real model run
-    ├── role_vectors.npy    # (planned, step 2)
-    ├── vectors.sha256      # (planned, step 2)
-    └── weights_snapshot.json # optional; exported by GET /roles/skill-vectors/snapshot, absent by default
-ml-service/scripts/          # (planned) precompute_vectors.py, bench.py, download_models.py
-ml-service/training/         # (planned, step 7) cloud training on GCP (train_ner.py, train_embed.py, config.py)
-ml-service/tests/golden/     # (planned, step 6) fixtures + expected outputs per engine version
+│   ├── analysis_pipeline.py         one analysis, in order
+│   ├── document_extraction/         PDF and DOCX to text
+│   ├── domain_classifier.py         which of 23 fields
+│   ├── sectioner.py                 headings to sections
+│   ├── resume_parser.py             chooses the local or the LLM reader
+│   ├── local_ner_parser.py          NER model, education and job repair
+│   ├── gcs_downloader.py            fetches the model at the first start
+│   ├── dictionary_skill_extractor.py
+│   ├── skill_normalizer.py          "ReactJS" to "React"
+│   ├── embeddings.py                MiniLM vectors
+│   ├── skill_weights.py             the weights in use
+│   ├── role_matcher.py              role ranking
+│   ├── gap_analyzer.py              missing skills
+│   ├── ats_scorer.py                ATS checks
+│   ├── explainer.py                 advice: Gemini or template
+│   ├── llm_client.py                LLM access, cache, cost
+│   ├── jd_matcher.py                pasted job description
+│   ├── job_ranker.py                live jobs for a resume
+│   ├── market_demand_analyzer.py    skills open jobs ask for
+│   └── fingerprint.py               engine fingerprint
+└── data/                            fields, roles, skills, classifier weights
 ```
 
-Still planned: real ONNX content-hash pinning of the NER/embedding model weights (in place of hashing their configured identifier), the precomputed vector tables, the Community Docker image, golden-suite fixtures and the training pipeline. Each needs a model run, download or dataset that hasn't been done yet (see [Editions & Parity §7](editions-and-parity.md#7-implementation-order)).
+`data/weights_snapshot.json` is written when the backend sends weights. It is not in git.
 
-## 2. API contracts
+## 2. ML service endpoints
 
-All ML endpoints are mounted without a prefix. `engine_fingerprint` and `explanation_source` are implemented; existing clients ignore unknown fields (the backend explicitly wires its RestClient's ObjectMapper for this, see `MlServiceClientConfig`).
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /analyze-file` | A PDF or DOCX file, `top_n` | Full analysis |
+| `POST /analyze` | Resume text, `top_n` | Full analysis |
+| `POST /parse-file`, `POST /parse` | File or text | Profile |
+| `POST /detect-domain` | Text | Field, confidence, engine |
+| `POST /match` | Skills, `domain`, `top_n` | Ranked roles |
+| `POST /match-jd` | Skills, job description text | Score, matched and missing skills, closest role |
+| `POST /ats-score` | Text, optional keywords | ATS checks |
+| `POST /extract-job-skills` | Up to 200 jobs | Skills per job |
+| `POST /rank-jobs` | Skills, roles, up to 5,000 jobs | Ranked jobs with reasons |
+| `POST /market-demand` | Up to 20,000 jobs | Demand and signals per role |
+| `PUT /weights-snapshot` | All current weights | Snapshot id and number of roles |
+| `GET /health` | | Status and engine fingerprint |
+| `GET /llm-usage`, `POST /llm-usage/reset` | | LLM totals since the start |
 
-### `POST /parse` · `POST /parse-file`
-Text (or multipart `file`, PDF or DOCX; `415` otherwise, `422` when the file cannot be opened or has under 20 words of text) → `ParseResponse { profile: ResumeProfile }`. Local NER by default; `PARSER_BACKEND=llm` opt-in. On the local path `experience[*].description` is always `""`.
+File endpoints answer 415 for other file types, and 422 for a file that can't be opened or has under
+20 words. [Entities and fields](entities-and-fields.md) lists the fields of each model.
 
-### `POST /match`
-```jsonc
-// MatchRequest
-{ "skills": ["string"], "top_n": 5 }
-// MatchResponse
-{ "matches": [ { "role": "string", "score": 0.0, "matched_skills": [], "missing_skills": [] } ],
-  "engine_fingerprint": { /* see below */ } }
-```
-`score` is cosine similarity rounded to 2 dp before sorting, with ties broken by role name, truncated to `top_n`.
+The fingerprint in a response has the engine version, hashes of the configured NER and embedding
+models with their pins, a hash of the data files, and the id of the weights in use (`uniform` when
+none were sent).
 
-### `POST /ats-score`
-`{ resume_text, target_keywords[] }` → `{ score, max_score, checks[] }`. `max_score` is `90.0`, or `110.0` when keywords are supplied.
-
-### `POST /analyze` · `POST /analyze-file`
-```jsonc
-// AnalyzeRequest (JSON) / query params on /analyze-file
-{ "resume_text": "string", "top_n": 3, "explainer": "template" }   // explainer: "template" (default) | "llm"
-
-// AnalyzeResponse
-{
-  "profile": { /* ResumeProfile */ },
-  "ats_score": { /* AtsScoreResponse */ },
-  "matches": [ /* RoleMatch[] */ ],
-  "gaps": [ { "role": "string", "missing_skills": [] } ],
-  "explanation": "string",
-  "explanation_source": "template",              // "template" | "llm" -- "llm" falls back to "template" on LLM failure (NFR-3.1)
-  "engine_fingerprint": {
-    "engine_version": "0.1.0",
-    "ner_model_sha": "…", "embed_model_sha": "…",
-    "taxonomy_sha": "…", "weights_snapshot_id": "uniform"
-  }
-}
-```
-`ner_model_sha`/`embed_model_sha` hash the configured model identifier (name + pinned revision), not the downloaded weights themselves; see `fingerprint.py`'s docstring for why, and [Editions & Parity §7](editions-and-parity.md#7-implementation-order) step 1 for the real ONNX content-hash pinning this stands in for. `weights_snapshot_id` is `"uniform"` until an admin exports a snapshot via `GET /roles/skill-vectors/snapshot`.
-
-### `GET /health`
-`{ "status": "ok", "engine_fingerprint": { … } }`: the liveness probe, and the value a Community user compares against the web deployment (FR-11.2).
-
-## 3. Sequence diagram: `POST /analyze-file`
+## 3. Sequence diagram: one upload
 
 ```mermaid
 sequenceDiagram
-    participant B as Backend / CLI
-    participant R as upload.py
-    participant X as document_extraction
-    participant S as sectioner.py
-    participant D as dictionary_skill_extractor.py
-    participant P as resume_parser.py → local_ner_parser.py
-    participant N as skill_normalizer.py
-    participant M as role_matcher.py
-    participant Em as embeddings.py
-    participant W as skill_weights.py
-    participant A as ats_scorer.py
-    participant G as gap_analyzer.py
-    participant E as explainer.py
-    participant L as llm_client.py
+    participant U as Browser
+    participant B as Backend
+    participant M as ML service
+    participant G as Gemini
+    participant S as MinIO
+    participant P as PostgreSQL
 
-    B->>R: POST /analyze-file?top_n=3&explainer=template|llm
-    R->>X: extract(file_bytes)
-    X-->>R: resume_text
-    R->>S: split(resume_text)
-    S-->>R: sections
-    R->>D: find_skills(resume_text)
-    D-->>R: dictionary skills
-    R->>P: parse(sections.experience + sections.education)
-    P-->>R: ResumeProfile (+ NER skills)
-    R->>A: score_resume(resume_text)
-    A-->>R: AtsScoreResponse
-    R->>M: match_roles(all skills, top_n)
-    M->>N: normalize_skills
-    N-->>M: canonical skills
-    M->>Em: embed(skills) [still live -- no precomputed vector table yet, step 2]
-    Em-->>M: vectors
-    M->>W: weight_for(role, skill) ×k
-    W-->>M: weight (1.0 if no snapshot exported)
-    M-->>R: RoleMatch[] (weighted mean → cosine → round 2dp → sort → tie-break)
-    R->>G: analyze_gaps(matches)
-    G-->>R: GapAnalysis[]
-    alt explainer == template (default)
-        R->>E: render_template(profile, ats, matches, gaps)
-    else explainer == llm (default; falls back to the template)
-        R->>E: explain_llm(...)
-        E->>L: complete(system, user)
-        L-->>E: narrative
+    U->>B: POST /resumes (file, JWT)
+    B->>B: check size and user
+    B->>M: POST /analyze-file?top_n=5
+    M->>M: extract text, detect field, ATS checks
+    M->>M: sections, NER, skills, roles, gaps
+    M->>G: finished results
+    alt Gemini answers
+        G-->>M: advice
+    else unavailable
+        M->>M: fill in the template
     end
-    E-->>R: explanation, explanation_source
-    R-->>B: AnalyzeResponse + engine_fingerprint
+    M-->>B: analysis
+    B->>S: store the file
+    B->>P: save version, profile, matches
+    B-->>U: 201 with the new version
 ```
 
-The vector-table lookup (step 2 of [Editions & Parity §7](editions-and-parity.md#7-implementation-order)) is not yet built: `embeddings.embed()` still runs live on every `/analyze-file` call, because precomputing `skill_vectors.npy`/`role_vectors.npy` needs one run of the embedding model against the full taxonomy, which hasn't been done yet.
+## 4. Algorithms
 
-## 4. Matching algorithm
+### Field detection (`domain_classifier.py`)
 
-`role_matcher.match_roles(raw_skills, top_n)`:
+Each field gets `0.4 × dictionary share + 0.3 × headline to role title + 0.2 × opening to role +
+0.05 × opening to field description`, plus `0.35 ×` the probability from a small trained classifier
+(`domain_head.npz`). One rule comes first: with at least three engineering skills, and no other field
+with more, the field is engineering. Confidence is `winner ÷ (winner + runner-up)`.
 
-1. `normalize_skills(raw_skills)`: dedupe and canonicalize, preserving order.
-2. Candidate vector = mean of each canonical skill's vector via `embeddings.embed(...)`, called live per request. *(planned, step 2)* `skill_vectors.npy[index[skill]]`, with `embed()` only for skills not in the table.
-3. For each role: role vector = weighted mean of its skills' embeddings (`weights.weight_for(role, skill)`, default 1.0 when no snapshot has been exported, matching the backend's `SkillVectorService.DEFAULT_WEIGHT`), `lru_cache`d per role name. *(planned, step 2)* backed by `role_vectors.npy` instead of live embedding.
-4. `score = round(cosine(candidate, role), 2)`; `matched` / `missing` are exact set operations.
-5. Sort by `(-score, role_name)`; return `top_n`.
+### Reading a resume (`local_ner_parser.py`)
 
-Complexity: O(k) embedding calls (still live, not table lookups until step 2) + O(R) cosine products, R = number of roles. Determinism: the 2-dp rounding before sorting absorbs cross-CPU floating-point drift (≈ 1e-5) in the cosine product; full reproducibility across architectures still depends on step 2's shipped-constant vector tables (`embeddings.embed()`'s own output isn't guaranteed bit-identical across hardware today).
+1. Repair broken characters and split into sections. Without headings, use the whole text.
+2. Run the NER model on Experience and Education, in chunks of 380 words that overlap by 50.
+3. Take contact details with patterns, and skills from the dictionary and the Skills section. NER
+   skill spans are added for engineering only.
+4. Rebuild education from its lines: each degree owns the lines around it and takes the first
+   institution and the latest year there.
+5. Repair jobs from their lines: cut-off titles, skipped jobs, dates.
+
+### Role matching (`role_matcher.py`)
+
+1. Normalise the skills. The resume's vector is the mean of its skill vectors.
+2. A role's vector is the weighted mean of its skill vectors.
+3. Score is their cosine similarity, rounded to two decimals.
+4. Sort by score, then role name. Matched and missing skills compare exact names.
+
+Only roles of the detected field are compared.
+
+### Job ranking (`job_ranker.py`)
+
+`0.45 × coverage × evidence + 0.30 × similarity + 0.25 × role fit`, where
+`evidence = min(1, job skills ÷ 5)`. When a job's skills can't be read, the score is `0.5 × role fit`.
+Role fit compares the job title with the user's top three roles.
+
+### Job description match (`jd_matcher.py`)
+
+`0.6 × coverage + 0.4 × similarity`. Nothing is stored.
 
 ## 5. ATS scoring rubric
 
-`ats_scorer.score_resume(resume_text, target_keywords, hidden_word_count)` runs independent, additive checks:
-
-| Check | Weight | Method |
+| Check | Points | Passes when |
 |---|---|---|
-| `contact_email` | 15.0 | Regex |
-| `contact_phone` | 10.0 | Regex |
-| `section_experience` | 15.0 | "experience" / "work experience" / "employment history" |
-| `section_education` | 15.0 | "education" / "academic background" |
-| `section_skills` | 15.0 | "skills" / "technical skills" / "core competencies" |
-| `sufficient_length` | 10.0 | ≥ 150 words |
-| `no_hidden_text` | 10.0 | Fails when the file extractor left out hidden words (white, under 3 pt or off-page text in a PDF; `document_extraction.ExtractedText.hidden_word_count`). Text sent as JSON has no file and passes |
-| `keyword_coverage` (optional) | 20.0 | Only when `target_keywords` non-empty; proportional credit; `passed` at ≥ 0.5 |
+| `contact_email` | 15 | An email address is found |
+| `contact_phone` | 10 | A phone number is found |
+| `section_experience` | 15 | The text contains "experience" or "employment history" |
+| `section_education` | 15 | The text contains "education" or "academic background" |
+| `section_skills` | 15 | The text contains "skills" or "core competencies" |
+| `sufficient_length` | 10 | At least 150 words |
+| `no_hidden_text` | 10 | The file has no white, tiny or off-page text |
+| `keyword_coverage` | 20 | Only when keywords are sent; partial points |
 
-Base `max_score` 90.0; +20.0 with keywords. Integer arithmetic; bit-identical everywhere.
+The maximum is 90, or 110 with keywords.
 
-## 6. Error handling and degradation
+## 6. Errors
 
-- LLM failure on the opt-in extraction path (`PARSER_BACKEND=llm`) propagates as 500 today; hardening to a typed 502/503 is a follow-up. It does not exist on the default local path.
-- `/match`, `/ats-score`, `/parse`, `/parse-file` never touch the LLM. With `explainer=template` (the default) neither does `/analyze`/`/analyze-file`; with `explainer=llm`, a failed LLM call falls back to the deterministic template rather than failing the request (`explanation` is the template's text and `explanation_source="template"`; NFR-3.1).
-- Models load once per process (`lru_cache`). *(planned)* `ENGINE_IDLE_UNLOAD_SECONDS` releases the NER model after idle time in Community mode.
-- Known local-path limits: `description` always empty; proximity heuristics for durations; mitigated by column-aware extraction and section-scoped NER (Experience/Education only, via `sectioner.py`).
-
-## 7. Backend module design: implemented
-
-Domain packages under `com.resumeanalyser.*`; each owns its entity, DTOs, controller, service, repository and exceptions. Cross-cutting concerns live in `common` (`GlobalExceptionHandler`, `ApiError`, `LoggingAspect`, `OpenApiConfig`).
-
-| Package | Responsibility | Endpoints |
-|---|---|---|
-| `account` | `User`, `UserRole` (`USER` / `ADMIN`), `UserRepository` | none |
-| `auth` | JWT issue/validate, `SecurityConfig` (stateless, `@EnableMethodSecurity`, CORS), `UserDetailsServiceImpl` (role re-read per request) | `POST /auth/register`, `POST /auth/login` |
-| `resume` | Upload (PDF ≤ 5 MB), versioning (every version kept, FR-6.2), MinIO storage (`ResumeStorageService`, key `userId/version-filename`), one ML call per upload (five roles), `ParsedProfile` persistence incl. ATS + explanation + `explanationSource` | `POST /resumes`, `GET /resumes`, `GET /resumes/{id}/profile` |
-| `recommendation` | `Role`, `Recommendation` (with `resume`, `matchedSkills`, `missingSkills`), dashboard read incl. `explanationSource` | `GET /recommendations/dashboard` |
-| `feedback` | `Feedback` linked to recommendation + active `SkillVector` version; triggers recompute past the threshold | `POST /feedback`, `GET /feedback/{recommendationId}` |
-| `skillvector` | Versioned `SkillVector`; EMA `new = α·signal + (1−α)·old` (`SkillVectorService`), `recomputeAll`; role-spanning, hashed weights export (`SkillVectorSnapshotService`, FR-7.5) | `GET /roles/{roleId}/skill-vectors`, `POST /roles/{roleId}/skill-vectors/recompute` (`ADMIN`), `GET /roles/skill-vectors/snapshot` (`ADMIN`) |
-| `client` | `MlServiceClient` (`RestClient`, `app.ml-service.base-url`), wraps `POST /analyze-file`; maps 415, 422 (unreadable file) and connectivity errors to typed exceptions | none |
-
-### 7.1 Package convention
-Domain modules, not technical layers; layers inside a module are added when it gets its first endpoint; services are concrete classes; module-scoped `@RestControllerAdvice`; AOP for logging (it never logs arguments, because DTOs carry passwords and JWTs).
-
-### 7.2 `auth` and RBAC
-HS256 JWT signed with `app.jwt.secret`, expiry `app.jwt.expiration-ms` (default 24 h). `SecurityConfig` decides only whether a request is authenticated; per-endpoint roles are declared on controller methods with `@PreAuthorize`. Role is read fresh from the DB on every request, so an upgrade to `PREMIUM_USER` takes effect immediately.
-
-### 7.3 Decisions that refined the original plan
-- One ML call per upload (`/analyze-file`), not one per module.
-- `ParsedProfile` carries `atsScore`, `atsMaxScore`, `atsChecks`, `explanation`; `Recommendation` carries `resume` plus `matchedSkills` / `missingSkills`, so the dashboard never re-calls the ML service.
-- Resume files live in MinIO; PostgreSQL keeps only the key.
-- The EMA update job is implemented (`SkillVectorService`, tunables `app.skill-vector.alpha=0.3`, `app.skill-vector.feedback-threshold=5`; signal = helpful ratio per skill from `FeedbackService`). The root README's "not yet implemented" note predates commit `9f8b7a0`.
-- There is no tier gating: every account gets the same product, so `ResumeService` makes one analysis call per upload and returns every version. Roles (`USER`, `ADMIN`) only decide who may use the admin endpoints.
-- The dashboard labels its coaching card "AI-written" or "Standard" from `explanationSource` (`isLlmExplanation` in `frontend/src/js/pages/dashboard-rules.js`); nothing in the frontend is gated by plan.
-
-### 7.4 Weights snapshot export (FR-7.5)
-`GET /roles/skill-vectors/snapshot` (`ADMIN`) is served by `SkillVectorSnapshotController` / `SkillVectorSnapshotService`, kept separate from `SkillVectorController` since it isn't scoped to one role. It walks every currently-active `SkillVector` row (`SkillVectorRepository.findByCurrentTrue()`), groups them `role.title → skill → weight` in a `TreeMap` (deterministic key order, so the hash below is stable), and returns `{snapshotId, createdAt, sha256, weights}`, where `sha256` is a SHA-256 of the weights payload. Nothing currently writes this export to `ml-service/app/data/weights_snapshot.json`; until an operator does that by hand (or a follow-up automates it), the engine keeps reading `weights.snapshot_id() == "uniform"`.
-
-### 7.5 Still open (steps 4, 6, 7: these need a real run, not just code)
-| Item | Why it's still open |
+| Situation | Backend answer |
 |---|---|
-| Community Dockerfile, compose, CLI | Needs an actual multi-arch image build and a `--network none` run to verify (step 4) |
-| Real ONNX content-hash pinning | Needs downloading and exporting the actual NER/embedding models (step 1's remaining piece) |
-| Precomputed `skill_vectors.npy` / `role_vectors.npy` | Needs one real run of the embedding model against the full taxonomy (step 2's remaining piece) |
-| Golden parity suite in CI | Needs real resume fixtures and a first run to generate their expected outputs (step 6) |
-| Training pipeline (`ml-service/training/`), `scripts/bench.py` | Needs real datasets, a training run, and a benchmark run against real hardware (step 7) |
+| Invalid input, or a file over 5 MB | 400 |
+| No token, or an expired one | 401 |
+| Wrong role | 403 |
+| Something that is not yours, or does not exist | 404 |
+| Email already registered, watchlist full | 409 |
+| File type not accepted | 415 |
+| Scanned or damaged file | 422 |
+| Watchlist changed too often | 429 with `Retry-After` |
+| ML service or MinIO unavailable | 502 |
+| Anything unexpected | 500 with a `traceId` that is also in the logs |
 
-See `backend/README.md` for run instructions.
+## 7. Backend design
+
+### 7.1 Packages and endpoints
+
+| Package | Endpoints |
+|---|---|
+| `auth` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
+| `admin` | `GET /admin/users`, `PATCH /admin/users/{id}/role` |
+| `resume` | `POST /resumes`, `GET /resumes`, `GET /resumes/{id}/profile`, `POST /resumes/{id}/reanalyze`, `POST /resumes/{id}/jd-match`, `DELETE /resumes/{id}` |
+| `recommendation` | `GET /recommendations/dashboard` |
+| `feedback` | `POST /feedback`, `GET /feedback/{recommendationId}` |
+| `skillvector` | `GET /roles/{roleId}/skill-vectors`, `POST /roles/{roleId}/skill-vectors/recompute` (admin), `GET /roles/skill-vectors/snapshot` (admin) |
+| `job` | `/jobs`, `/watchlist` and `/admin/jobs`; full list in `backend/README.md` |
+
+Services are plain classes with constructor injection. Business rules stay out of controllers.
+Responses use DTOs, never entities.
+
+### 7.2 Sign-in and roles
+
+Passwords are hashed with BCrypt. Tokens are JWTs signed with HMAC-SHA256, valid for 24 hours, and
+contain only the email. The role is read from the database on every request, so a change applies at
+once. Only registration, login and the API documentation are public.
+
+### 7.3 Jobs
+
+`JobIngestionScheduler` runs one task at a time. The daily task runs `JobFeedSyncService` (read
+feeds), `JobSkillExtractionService` (skills of new or changed jobs) and `MarketDemandService`
+(demand and weights). Each hiring tool has a `JobFeedClient`; `JobFeedRegistry` returns the right
+one. `JobPostingWriter` handles one company per transaction, so one bad feed doesn't affect others.
+
+### 7.4 Weights snapshot
+
+`SkillVectorSnapshotService` collects every current weight as `role → skill → weight`, with an id
+and a SHA-256. `MarketDemandService` sends it to the ML service after each demand update.
+Administrators can also read it at `GET /roles/skill-vectors/snapshot`. Weights changed by votes
+reach the ML service with the next daily update.
 
 ## Related documents
 
-- [High-Level Design](hld.md) · [Editions & Parity](editions-and-parity.md)
-- [Class Diagram](class-diagram.md) · [Entities & Fields](entities-and-fields.md) · [Database Schema](database-schema.md)
+[High-level design](hld.md) · [Class diagram](class-diagram.md) ·
+[Database schema](database-schema.md)

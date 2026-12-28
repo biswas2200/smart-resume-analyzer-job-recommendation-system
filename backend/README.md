@@ -1,8 +1,8 @@
 # Backend
 
-Spring Boot 3.x on Java 21, with Spring Security (JWT), PostgreSQL, and Flyway. Owns auth,
-resume upload/versioning, orchestration of the ML service, and persistence of the resulting
-recommendations and feedback.
+Spring Boot 3.3 on Java 21, with Spring Security (JWT), PostgreSQL and Flyway. It owns accounts,
+resume versions, live jobs, saved jobs, the company watchlist and the learned skill weights, and it
+calls the ML service for every analysis and ranking.
 
 ## Modules
 
@@ -10,11 +10,12 @@ recommendations and feedback.
 |---|---|---|
 | `auth` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Stateless JWT, bcrypt passwords, RBAC roles; `/me` reads the role fresh from the database so a role change is visible immediately. Emails are stored and looked up in lower case. Emails in `APP_ADMIN_EMAILS` become ADMIN on register/login |
 | `admin` | `GET /admin/users?email=`, `PATCH /admin/users/{id}/role` (ADMIN only) | Look an account up and set its role (`USER` / `ADMIN`); there are no tiers |
-| `resume` | `POST /resumes`, `GET /resumes`, `GET /resumes/{id}/profile`, `POST /resumes/{id}/reanalyze`, `DELETE /resumes/{id}` | Validates + stores the file (PDF or DOCX), calls the ML service's `POST /analyze-file` once per upload (five roles, AI engine for any field); `reanalyze` re-reads the stored file and re-runs it (how a result locked at upload time is recovered); `DELETE` removes a version for good: the stored file, profile, recommendations and feedback |
+| `resume` | `POST /resumes`, `GET /resumes`, `GET /resumes/{id}/profile`, `POST /resumes/{id}/reanalyze`, `POST /resumes/{id}/jd-match`, `DELETE /resumes/{id}` | Validates + stores the file (PDF or DOCX), calls the ML service's `POST /analyze-file` once per upload (five roles). A scanned or damaged file is refused with 422. `reanalyze` re-reads the stored file and runs the analysis again; `jd-match` compares the stored skills with a pasted job description and stores nothing; `DELETE` removes a version for good: the stored file, profile, recommendations and feedback |
 | `recommendation` | `GET /recommendations/dashboard` | Composite read view assembled from the latest resume's persisted analysis: detected domain, ATS score, roles (or a lock with `lockReason`), explanation |
 | `feedback` | `POST /feedback`, `GET /feedback/{recommendationId}` | Helpful/not-helpful verdicts (FR-10.1); triggers the skill-vector recompute once enough feedback accumulates |
-| `skillvector` | `GET /roles/{roleId}/skill-vectors`, `POST /roles/{roleId}/skill-vectors/recompute` (ADMIN only) | Versioned, EMA-weighted skill store (FR-7.1-7.4) |
-| `job` | `GET /jobs`, `GET /jobs/recommended`, `GET /jobs/in-demand`, `GET /jobs/saved`, `PUT`/`DELETE /jobs/{id}/saved`; `POST /admin/jobs/discover`, `/import-startup-map`, `/detect`, `/refresh`, `/reextract-skills`, `/market-demand`, `GET /admin/jobs/status`, `GET`/`POST /admin/jobs/companies` (ADMIN only) | Bengaluru companies, their open jobs (read from each company's public hiring-tool feed), jobs ranked for your resume, saved jobs. See [Jobs](#jobs) |
+| `skillvector` | `GET /roles/{roleId}/skill-vectors`, `POST /roles/{roleId}/skill-vectors/recompute` (ADMIN only), `GET /roles/skill-vectors/snapshot` (ADMIN only) | Versioned, EMA-weighted skill store and its export (FR-7.1-7.5) |
+| `job` | `GET /jobs`, `GET /jobs/recommended`, `GET /jobs/in-demand`, `GET /jobs/saved`, `PUT`/`DELETE /jobs/{id}/saved`; `POST /admin/jobs/discover`, `/import-startup-map`, `/detect`, `/refresh`, `/reextract-skills`, `/market-demand`, `GET /admin/jobs/status`, `GET`/`POST /admin/jobs/companies`, `POST /admin/jobs/companies/facts` (ADMIN only) | Bengaluru companies, their open jobs (read from each company's public hiring-tool feed), jobs ranked for your resume, saved jobs. See [Jobs](#jobs) |
+| `job` (watchlist) | `GET /watchlist`, `GET /watchlist/limits`, `GET /watchlist/companies`, `/companies/browse`, `/companies/sectors`, `POST /watchlist/companies`, `PUT`/`DELETE /watchlist/{companyId}` | Browse companies, follow up to 25, add a missing one |
 | `client` | — | Typed HTTP client wrapping the ML service |
 
 ## Running locally
@@ -23,8 +24,8 @@ Needs a PostgreSQL 15+ database, an S3-compatible object store (MinIO) for resum
 the ML service (`../ml-service/`) running.
 
 ```bash
-docker compose -f ../docker-compose.yml up -d   # starts Postgres + MinIO
-mvn spring-boot:run
+docker compose -f ../docker-compose.yml up -d postgres minio
+APP_ADMIN_EMAILS=you@example.com mvn spring-boot:run
 ```
 
 Without Docker, point `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` at an existing PostgreSQL database
@@ -53,10 +54,18 @@ Key environment variables (see `src/main/resources/application.yml` for every de
 | `OBJECT_STORAGE_BUCKET` | `resumes` | Bucket resume files are stored in (created on startup if missing) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Origin(s) the frontend is served from |
 | `APP_ADMIN_EMAILS` | *(empty)* | Comma-separated emails promoted to ADMIN on register/login — the bootstrap for the first administrator |
+| `JOBS_REFRESH_CRON` | `0 30 6 * * *` | Daily job refresh, India time; `-` turns it off |
+| `JOBS_USER_AGENT` | names the app | Sent to the feeds and Wikidata; add a contact in production |
+| `JOBS_REQUEST_DELAY` / `JOBS_PAGE_DELAY` | `150ms` / `1s` | Pause between feed requests / web pages |
+| `WATCHLIST_MAX_COMPANIES` | `25` | Companies one user can follow |
+| `WATCHLIST_CHANGES_PER_MINUTE` / `WATCHLIST_CHANGES_PER_HOUR` | `10` / `60` | Watchlist rate limit |
+| `SKILL_VECTOR_ALPHA` | `0.3` | How strongly a new signal moves a skill weight |
+| `SKILL_VECTOR_FEEDBACK_THRESHOLD` | `5` | Votes on a role between weight updates |
+| `LOG_LEVEL` / `LOG_LEVEL_ROOT` / `LOG_FILE` | `INFO` / `INFO` / *(empty)* | Logging |
 
 ## Jobs
 
-Job recommendations, step 1: which companies we follow and their open jobs in Bengaluru.
+Which companies we know, their open jobs in Bengaluru, and how the jobs are ranked for a user.
 
 - **Companies.** `POST /admin/jobs/discover` adds every company Wikidata lists with its head office in Bengaluru and a website (322 on 22 Oct 2026; newspapers, parties and charities are left out), then looks for each one's job feed. `POST /admin/jobs/companies` adds one company by hand (`name`, `website`, optional `careersUrl`); the watchlist's `POST /watchlist/companies` uses the same path. Companies are keyed by website domain, so the same company is never added twice.
 - **Finding a feed** (`AtsProviderDetector`). Only the hiring tools' own public feeds are asked, never a company's website: a careers link that already points at Lever, Greenhouse or Ashby is read directly; otherwise each tool is asked for a board named after the website (`groww.in` → `groww`), then after the company name. A guessed board (website or name) must have at least one job in India, or it is taken to be another company's board: the first run matched "The Better India" to Lever's `better` and via.com to Greenhouse's `via`. `detected_by` records how each feed was found. First run (22 Oct 2026): 322 companies, 6 with a feed (BarRaiser, CRED, Groww, InMobi, Meesho, Sarvam AI), 150 open Bengaluru jobs.
@@ -67,7 +76,7 @@ Job recommendations, step 1: which companies we follow and their open jobs in Be
 - **Saved jobs.** `PUT /jobs/{id}/saved` saves a job or sets its status (SAVED, APPLIED, INTERVIEW, OFFER, REJECTED); `DELETE` removes it; `GET /jobs/saved` lists them, a closed job marked `active: false`.
 - **Browsing companies.** `GET /watchlist/companies/browse?q=&filter=&page=&size=` pages through the whole company list for the watchlist page's cards: `q` searches name and website (LIKE wildcards are escaped), `filter` is `all`, `hiring` (an open job now) or `watching`, `size` is 1 to 60 (default 24). Companies hiring now come first, then by name. Each card carries `status`, `source`, `careersUrl`, `openJobs` (one grouped count per page) and `watched`. Read-only, so it is outside the watch-change limits.
 - **Company facts.** `POST /admin/jobs/companies/facts` (`{"companies": [{domain, sector, area, fundingStage, teamSize, founded, tags, careersUrl}]}`, up to 5,000) adds a directory's facts to the companies we have, matched on website domain (V10 columns); a blank field keeps ours, a careers link is only taken for a company with none. It answers `{updated, unmatched}`. On 2026-11-06 the Bangalore Startup Map export (read from its public pages, 1,070 companies) matched all 1,034 with a website. Only facts are stored: no descriptions, taglines or founders' names. `GET /watchlist/companies/sectors` lists the sectors with counts, and `browse` takes `sector`. The cards credit the map with a link.
-- **Watchlist.** `GET /watchlist`, `GET /watchlist/companies?q=`, `PUT` and `DELETE /watchlist/{companyId}`. `POST /watchlist/companies` (`name`, `website`, optional `careersUrl`) watches a company that is not in our list yet: it reuses a company with the same domain, or adds one (source `USER`) and looks for its Lever, Greenhouse or Ashby board straight away; it answers 201, or 400 for a website that is not a web address. It counts as one change and checks the cap before any job-board call. Detection only calls those three job boards, never the website itself. Limits are the same for every user and tier (`app.watchlist.*`): at most 25 companies (`WATCHLIST_MAX_COMPANIES`; adding one more answers 409 with the reason), and at most 10 watch / stop-watching requests a minute and 60 an hour (`WATCHLIST_CHANGES_PER_MINUTE`, `WATCHLIST_CHANGES_PER_HOUR`; going faster answers 429 with `Retry-After`). `GET /watchlist/limits` returns the limits and how many companies the user watches. The change counts are kept in memory per backend instance (`WatchlistRateLimiter`); with several instances each counts on its own, and a shared store such as Redis would be the next step.
+- **Watchlist.** `GET /watchlist`, `GET /watchlist/companies?q=`, `PUT` and `DELETE /watchlist/{companyId}`. `POST /watchlist/companies` (`name`, `website`, optional `careersUrl`) watches a company that is not in our list yet: it reuses a company with the same domain, or adds one (source `USER`) and looks for its Lever, Greenhouse or Ashby board straight away; it answers 201, or 400 for a website that is not a web address. It counts as one change and checks the cap before any job-board call. Detection only calls those three job boards, never the website itself. Limits are the same for every user (`app.watchlist.*`): at most 25 companies (`WATCHLIST_MAX_COMPANIES`; adding one more answers 409 with the reason), and at most 10 watch / stop-watching requests a minute and 60 an hour (`WATCHLIST_CHANGES_PER_MINUTE`, `WATCHLIST_CHANGES_PER_HOUR`; going faster answers 429 with `Retry-After`). `GET /watchlist/limits` returns the limits and how many companies the user watches. The change counts are kept in memory per backend instance (`WatchlistRateLimiter`); with several instances each counts on its own, and a shared store such as Redis would be the next step.
 - **Politeness.** One task at a time, a pause between requests (`JOBS_REQUEST_DELAY`, 150 ms), and a `User-Agent` naming the app (`JOBS_USER_AGENT`; add a contact before running in production, as Wikidata asks).
 
 | Feed | Endpoint |
@@ -93,5 +102,8 @@ never logged.
 ## Testing
 
 ```bash
-mvn test
+mvn -B -q test
 ```
+
+`MigrationsTest` runs only when `MIGRATION_TEST_DB_URL` points to an empty PostgreSQL database; CI
+provides one, and applies every migration to it.

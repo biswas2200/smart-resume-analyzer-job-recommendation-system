@@ -109,8 +109,8 @@ public class FeedbackService {
      * per skill: for each skill any of the role's recommendations matched on,
      * the fraction of feedback events that were "helpful" among all feedback
      * whose recommendation matched that skill. This is the {@code new_signal}
-     * FR-7.2's formula is computed from -- job-market data is a separate,
-     * post-MVP signal source (see docs/database-schema.md §3) not implemented here.
+     * FR-7.2's formula is computed from -- job-market data is a separate
+     * signal, handled by {@code MarketDemandService} (see docs/process-flow.md §4).
      */
     private Map<String, Double> computeSignals(Role role) {
         Map<String, long[]> tally = new HashMap<>(); // skill -> [helpfulCount, totalCount]

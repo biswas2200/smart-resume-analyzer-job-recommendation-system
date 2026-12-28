@@ -2,7 +2,7 @@
 local_ner_parser.py can scope the NER model to just Experience and Education
 instead of running it over the whole document (dictionary_skill_extractor.py still
 scans the whole text -- skills can appear anywhere, not just under a "Skills"
-heading -- see docs/lld.md §3's sequence diagram).
+heading -- see docs/process-flow.md §1).
 
 Resumes with no heading this recognizes fall back to `other` carrying the
 entire text unchanged -- exactly today's un-sectioned behavior, so a resume

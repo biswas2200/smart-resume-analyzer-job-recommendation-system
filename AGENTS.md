@@ -88,8 +88,9 @@ pip install -r requirements.txt && cp .env.example .env
 python -m pytest -q            # the NER model and LLM calls are mocked
 uvicorn app.main:app --reload
 
-# Backend (Postgres + MinIO from the root docker-compose.yml)
-docker compose up -d
+# Backend (Postgres + MinIO from the root docker-compose.yml; without the
+# service names Compose starts all five services)
+docker compose up -d postgres minio
 cd backend && APP_ADMIN_EMAILS=you@example.com mvn spring-boot:run
 mvn -B -q test
 
@@ -141,3 +142,9 @@ set in `datasets/`); keep its job/degree/college rates from dropping. Still open
 quality outside engineering is lower than inside it (company names, a college with
 a field name stuck to it, noisy skills from long prose), and the F1 in
 `training/RESULTS.md` has not been re-run since these passes were added.
+
+## Keeping the docs true
+
+A change to an endpoint, setting, table or feature updates `README.md`, the
+module's README and the matching page in `docs/` in the same PR. Write what
+the code does today; mark anything not built as planned.

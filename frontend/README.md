@@ -1,7 +1,7 @@
 # Frontend
 
-Static web client for resume upload and the results dashboard: parsed profile, ATS score and
-checks, role matches with skill gaps, JD match and feedback. It is built from **HTML, one
+Static web client: resume upload and versions, the results dashboard, live jobs, saved jobs and
+companies. It is built from **HTML, one
 hand-written stylesheet and vanilla JavaScript** (native ES modules), with no framework, no
 bundler and no build step. The files in `src/` are exactly what the browser runs, so DevTools
 shows your own code, line for line.
@@ -51,6 +51,7 @@ In Docker Compose, the `frontend` service is plain nginx serving `src/` on port 
 ```
 src/
   index.html  login.html  register.html  upload.html  dashboard.html  jobs.html  saved.html
+  watchlist.html
   favicon.svg                  the logo mark
   css/app.css                  every style: colour tokens (light and dark), site, auth, app shell, cards
   js/
@@ -65,18 +66,20 @@ src/
       local-store.js           try/catch JSON localStorage for the small per-browser memories
     api/                       one module per backend controller
       auth-api.js  resume-api.js  recommendation-api.js  feedback-api.js  jobs-api.js
+      watchlist-api.js
     components/
-      app-shell.js                 the sidebar: account, navigation, resume versions, mobile drawer
+      app-shell.js             the sidebar: account, navigation, resume versions, mobile drawer
       icons.js                 the SVG icon sprite and icon()
-      signed-in-panel.js             "already signed in" panel on the sign-in pages
+      signed-in-panel.js       "already signed in" panel on the sign-in pages
     pages/
       landing.js  login.js  register.js  upload.js  dashboard.js  jobs.js  saved.js
-                               one script per HTML page
+      watchlist.js             one script per HTML page
       dashboard-rules.js       lock decisions (pure, unit-tested)
       jobs-rules.js            jobs request, match band, location, workplace, job-type and
                                posted labels, safe links for feed URLs, saved-job grouping
                                (pure, unit-tested)
-      dashboard-insights.js              ATS check wording, fixes and points, score band, next steps,
+      watchlist-rules.js       company card badges, links and filters (pure, unit-tested)
+      dashboard-insights.js    ATS check wording, fixes and points, score band, next steps,
                                new matches, score change (pure, unit-tested)
 tests/                         node --test suites for the pure modules
 ```
@@ -126,7 +129,7 @@ shown, with its name tidied up and no points.
 ## Tests
 
 The pure logic has unit tests: validation, error messages, the `http.js` request/401 handling,
-the dashboard's lock and unlock rules, and the insights (check fixes and points, score band,
+the dashboard's lock and unlock rules, the jobs and watchlist rules, and the insights (check fixes and points, score band,
 next steps, new matches, score change). They run on Node's built-in test runner (Node 21 or
 later), with no `npm install` needed:
 
@@ -139,5 +142,5 @@ npm test            # = node --test "tests/*.test.js"
 scripts. It has no dependencies.
 
 DOM rendering is checked by hand in the browser. The flows to walk through are register/login,
-upload, the dashboard in its normal and locked states, JD match and feedback, each in light and
+upload, deleting a version, the dashboard, JD match and feedback, jobs, saved jobs and companies, each in light and
 dark mode and at phone width.

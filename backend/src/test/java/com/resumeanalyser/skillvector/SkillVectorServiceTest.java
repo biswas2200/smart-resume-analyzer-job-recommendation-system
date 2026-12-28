@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for the core EMA math and versioning in {@link SkillVectorService},
- * matching the formula in docs/lld.md §7 ({@code new_weight = alpha*new_signal + (1-alpha)*old_weight})
+ * matching the formula in docs/database-schema.md §3 ({@code new_weight = alpha*new_signal + (1-alpha)*old_weight})
  * and the "never mutate in place, always insert a new version" rule (FR-7.4).
  */
 @ExtendWith(MockitoExtension.class)

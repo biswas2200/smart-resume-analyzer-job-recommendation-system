@@ -53,7 +53,7 @@ Then on the VM:
 
 ```bash
 gcloud compute ssh smart-resume-analyser-beta --zone=asia-south1-a
-git clone -b BRANCH https://github.com/biswas2200/smart-resume-analyzer-job-recommendation-system.git smart-resume-analyser-job-recommendation-system
+git clone https://github.com/biswas2200/smart-resume-analyzer-job-recommendation-system.git smart-resume-analyser-job-recommendation-system
 cd smart-resume-analyser-job-recommendation-system
 bash deploy/setup.sh docker
 bash deploy/setup.sh env ADMIN_EMAIL   # writes deploy/.env with fresh secrets

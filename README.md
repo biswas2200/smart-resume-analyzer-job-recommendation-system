@@ -1,127 +1,228 @@
 # Smart Resume Analyser and Job Recommendation System
 
-A **Career OS for every job domain**: an AI-assisted resume analyser and career
-recommendation system, built with a deterministic core (domain detection, ATS
-scoring, embedding-based skill-to-role matching) and a narrow, well-scoped use of
-an LLM (only the coaching narrative —
-never scoring, never resume rewriting). It is delivered as a hosted cloud platform on **Google Cloud Platform (GCP)** as one product for everyone: a single deterministic core engine (domain detection, ATS scoring, embedding-based skill-to-role matching) with targeted Google Vertex AI (Gemini) integrations. (The standalone offline self-hosted distribution has been archived for reference in [`docs/archive/community-edition.md`](docs/archive/community-edition.md)). Full design docs live in [`docs/`](docs/) — see the **Documentation** section below.
+Upload a resume (PDF or DOCX) and get an ATS score with fixes, the career roles it fits, the
+skills it is missing, and live job openings in Bengaluru ranked against it.
 
-## Domains and engines
+Scores come from rules and embeddings, not from a chatbot, so they can be repeated and
+explained. A language model (Gemini) only writes the advice text, and a template takes over
+when it is unavailable.
 
-Every upload is classified into one job domain (`ml-service/app/data/domains.json`,
-deterministic, no API call). Every domain is read by our own local engine:
+**Version 0.6.0** (ML engine 0.5.5), in beta. [Documentation](docs/index.md) ·
+[Backend](backend/README.md) · [ML service](ml-service/README.md) ·
+[Frontend](frontend/README.md) · [Deployment](deploy/README.md)
 
-| Domain | How it is read |
+## What it does
+
+| Feature | Details |
 |---|---|
-| Engineering & Technology (software, data, ML/AI, DevOps, cloud, security, hardware, product/QA) | **local** — our fine-tuned BERT NER model + dictionary + embedding matcher, no external API call, zero cloud inference cost |
-| 22 other domains — Core Engineering (mechanical, electrical, civil, chemical) · Healthcare · Science & Research · Finance & Accounting · Banking & Insurance · Sales · Retail & E-commerce · Marketing · HR · Operations & Supply Chain · Manufacturing & Production · Quality, Safety & EHS · Consulting & Project Management · Education · Legal · Social Services · Design & Creative · Customer Service & Hospitality · Construction & Trades · Real Estate & Property · Veterinary, Agriculture & Environment · Administration | **local** — the same NER model for jobs, degrees and colleges, the all-domain skill dictionary plus the resume's own Skills section for skills, and the deterministic matcher against a curated catalogue (260 roles, built from 1.35M LinkedIn postings by `scripts/build_general_catalogue.py`). The NER model was trained on IT resumes, so its skill spans are not used outside engineering |
+| Resume reading | Name, contact details, skills, jobs and degrees, read by our own model on our own server. Files up to 5 MB. Scans, damaged files and password-protected files are refused with a clear message |
+| Field detection | One of 23 fields, from engineering and healthcare to law and design |
+| ATS score | Seven rule-based checks worth 90 points, each with how to fix it. Hidden text (white, tiny or off-page) is ignored and reported |
+| Role matches | The five closest roles from a catalogue of 285, each with the skills you have and the ones to add |
+| Advice | A short coaching text written by Gemini, or by a template |
+| Job description match | Paste a job description and see the score, matched skills and missing skills |
+| Live jobs | Open jobs in Bengaluru from companies' own public feeds, refreshed daily, ranked for your latest resume, with search and a workplace filter |
+| Saved jobs | Track each application: saved, applied, interview, offer or rejected |
+| Companies | Browse companies, follow up to 25, and add one that is missing |
+| In-demand skills | What open jobs ask for in your top roles |
+| Versions | Every upload is kept. Any version can be opened, or deleted with everything derived from it |
+| Learning | "Helpful" votes and daily job demand slowly change how much each skill counts for a role |
 
-No field needs an LLM to be read. Gemini on Vertex AI only writes the coaching narrative, and a deterministic template stands in whenever it is unavailable, so an upload never fails for want of Google credentials. Quality outside engineering is lower than inside it; see `ml-service/scripts/evaluate_resume_categories.py` for how to measure it.
+Every account gets all of this. There are no paid tiers.
 
-Every account gets the same product, in every field:
+## How it works
 
-| Feature | What you get |
-|---|---|
-| Domains | all 23 domains |
-| ATS score, detected domain, profile card | ✓ |
-| Role matches + skill gaps | five roles, engineering and every other field, no monthly limit |
-| Coaching explanation | AI-written narrative (falls back to a deterministic template if the AI engine is unavailable) |
-| Resume history | every version |
-| JD-targeted match (paste a job description → covered / missing requirements) | ✓ (deterministic, no LLM) |
-
-A domain can still be switched to the LLM extractor by setting its `engine` to `llm` in `domains.json` (a data change, not a code change). Such a domain then needs Google credentials: without them, or past the operator's optional `LLM_DAILY_BUDGET_USD` guard, its upload returns the ATS score, detected domain and profile card with `recommendationsLocked = true` and a `lockReason` (`community_edition` or `ai_budget_exhausted`), and `POST /resumes/{id}/reanalyze` retries it. No shipped domain uses this.
-
-**Credentials:** the only Google credential is Application Default Credentials —
-`gcloud auth application-default login` on a dev machine, an attached service
-account on GCP — plus `GOOGLE_CLOUD_PROJECT`. There is no API key anywhere.
-
-## Repo layout
-
-| Path | Status | Description |
-|---|---|---|
-| [`ml-service/`](ml-service/README.md) | Integrated | Python/FastAPI ML pipeline: parsing, skill normalization, embedding-based role matching, ATS scoring, gap analysis, explanations. |
-| [`backend/`](backend/README.md) | Integrated | Spring Boot API: auth + RBAC roles, resume upload/versioning (MinIO), ML-service orchestration, recommendation/feedback persistence, and the temporal (EMA) skill-vector update job (FR-7). |
-| [`frontend/`](frontend/README.md) | Integrated | Static web client (HTML, one hand-written stylesheet, vanilla JavaScript, no build step), laid out as a clean dashboard: auth, resume analyzer with versions, ATS checks with fixes, role matches, feedback and JD match, all wired to the real backend and checked end to end against it. |
-
-## Running the full stack locally
-
-The three services talk to each other over HTTP; start them in this order (each in its own
-terminal):
-
-1. **ML service** (`ml-service/`, port 8000) — see [its README](ml-service/README.md) for setup.
-   ```bash
-   gcloud auth application-default login   # once; only needed for the AI-engine (LLM) paths
-   export GOOGLE_CLOUD_PROJECT=<your-project>
-   uvicorn app.main:app --reload
-   ```
-2. **Backend** (`backend/`, port 8080) — needs a PostgreSQL 15+ database (Flyway creates the
-   schema on startup, `db/migration/`) and an S3-compatible object store (MinIO) for resume
-   files.
-   ```bash
-   docker compose up -d       # starts Postgres + MinIO
-   APP_ADMIN_EMAILS=you@example.com mvn spring-boot:run   # your account becomes ADMIN; ML_SERVICE_BASE_URL defaults to http://localhost:8000
-   ```
-   There is one version of the product: every account gets everything. An ADMIN can change an
-   account's role with `PATCH /admin/users/{id}/role` (find the id with `GET /admin/users?email=`).
-3. **Frontend** (`frontend/`, port 4200) — plain HTML/CSS/JS, nothing to install or build.
-   It expects the backend at `http://localhost:8080` (`frontend/src/js/config.js`). Serve the
-   `src/` folder over HTTP (ES modules don't load from `file://`):
-   ```bash
-   python3 -m http.server 4200 --directory frontend/src
-   ```
-   Then open `http://localhost:4200/`. Frontend unit tests: `cd frontend && npm test`
-   (Node's built-in test runner, no dependencies).
-
-The backend's `app.cors.allowed-origins` (default `http://localhost:4200`) must include
-whatever origin the frontend is actually served from.
-
-## Build order
-
-1. **ML pipeline** — deterministic scoring/matching + narrow LLM tasks, validated standalone.
-2. **Backend** — wraps the ML service, adds persistence and orchestration.
-3. **Frontend** — consumes the backend API.
-
-The temporal EMA-weighted skill-vector update loop (FR-7) is implemented in the backend
-(`skillvector.SkillVectorService`): once a role collects enough helpful/not-helpful votes,
-weights are recomputed with `new = α·signal + (1−α)·old` and stored as a new version.
-Next up is exporting those weights as versioned release snapshots — see
-[Result Determinism & Parity](docs/editions-and-parity.md).
-
-## Documentation
-
-Full docs live in [`docs/`](docs/) in this repository, as a MkDocs + Material
-site (`mkdocs.yml` at the repo root). To preview or check it:
-
-```bash
-pip install mkdocs-material
-mkdocs serve          # local preview, from the repo root
-mkdocs build --strict # broken links fail the build
+```mermaid
+flowchart LR
+    U["Browser<br/>HTML, CSS, JavaScript<br/>port 4200"] -->|"JSON + JWT"| B["Backend<br/>Java 21, Spring Boot<br/>port 8080"]
+    B -->|HTTP| M["ML service<br/>Python 3.12, FastAPI<br/>port 8000"]
+    B --> P[("PostgreSQL<br/>accounts, results, jobs")]
+    B --> S[("MinIO<br/>resume files")]
+    B -.->|daily| F["Lever, Greenhouse and<br/>Ashby job feeds"]
+    M -.->|advice text only| G["Gemini on Vertex AI"]
 ```
 
-## Design docs (quick lookup)
+The browser only talks to the backend. One upload goes through these steps:
 
-| Doc | What it covers |
+1. The backend checks the file and sends it to the ML service.
+2. The ML service extracts the text, detects the field and scores the ATS checks.
+3. It splits the resume into sections. Our NER model reads the jobs and degrees; a dictionary
+   finds the skills.
+4. It compares the skills with every role in that field and lists the gaps.
+5. Gemini or the template writes the advice.
+6. The backend stores the file in MinIO and the results in PostgreSQL.
+
+### How the scores are calculated
+
+| Score | Formula |
 |---|---|
-| [SRS v2.0](docs/srs.md) | Requirements, incl. editions, result parity, model training |
-| [Editions & Parity](docs/editions-and-parity.md) | How Community and the web app stay identical; restaged pipeline; PC spec; costs; fine-tuning; research |
-| [Architecture](docs/architecture.md) | System diagram, deterministic-vs-LLM split, editions, deployment |
-| [HLD](docs/hld.md) | Layer responsibilities, key design decisions |
-| [LLD](docs/lld.md) | Module design grounded in the real code, API contracts, sequence diagram, backend modules |
-| [DFD](docs/dfd.md) | Level 0 context diagram, Level 1 process breakdown |
-| [Database Schema & ERD](docs/database-schema.md) | Flyway schema, the versioned EMA skill-vector table, snapshot export |
-| [Use Case Diagram](docs/use-case-diagram.md) | Actors, use cases, implemented vs. planned |
-| [Tech Stack](docs/tech-stack.md) | Per-layer breakdown, built vs. planned |
-| [Datasets](docs/datasets.md) | Open datasets for development, golden tests and training |
+| Role match | Cosine similarity between the average meaning of your skills and the weighted average of the role's skills |
+| Live job | `0.45 × skills you have × evidence + 0.30 × similar skills + 0.25 × title fit`, where `evidence = min(1, skills the job names ÷ 5)` |
+| Job description | `0.6 × skills you have + 0.4 × similar skills` |
+| Skill weight | `new = 0.3 × signal + 0.7 × old`, from votes and job demand |
 
-## Tech stack (at a glance)
+Similarity uses the `all-MiniLM-L6-v2` embedding model. A score measures closeness; it is not the
+chance of getting the job.
 
-| Layer | Stack | Status |
+### How accurate the resume reader is
+
+The NER model is our fine-tune of `yashpwr/resume-ner-bert`.
+
+| Test | Before fine-tuning | Our model |
 |---|---|---|
-| Frontend | HTML5, one hand-written CSS file (light and dark themes, no CSS framework), vanilla JavaScript (ES modules, no build step); tests via `node --test` | Integrated — `frontend/` |
-| Backend | Java 21, Spring Boot 3.x, Spring Security (JWT), PostgreSQL, Flyway | Integrated — `backend/` |
-| ML service | Python 3.12, FastAPI, `sentence-transformers` (`all-MiniLM-L6-v2`), Gemini on Vertex AI via ADC (AI-engine paths only; Groq optional) | Integrated — `ml-service/` |
-| Docs | MkDocs + Material, `docs/` + root `mkdocs.yml`, `mkdocs build --strict` | Done |
+| 110 DataTurks resumes | 76 % | 84 % |
+| 20 unseen LiveCareer resumes | 64 % | 90 % |
 
-## License
+These are field macro F1 scores. Parser fixes in engine 0.5.5 raised them to 85 % and 91 %; they
+have not been measured again since later parser changes. The DataTurks answer key was corrected
+after seeing model outputs, and the second test is small. The model learned from IT resumes, so
+other fields are read less reliably. Details: [training results](ml-service/training/RESULTS.md).
 
-All rights reserved — see [`LICENSE`](LICENSE).
+## Run it on your computer
+
+You need Python 3.12, Java 21, Maven and Docker. The frontend needs nothing installed; its tests
+need Node 21 or later. Run each block from the repository root, each service in its own terminal.
+
+### 1. Database and file storage
+
+```bash
+docker compose up -d postgres minio
+```
+
+Name the two services as shown. Without the names, Compose builds and starts the whole stack.
+
+### 2. ML service
+
+```bash
+cd ml-service
+python -m venv .venv && . .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+The trained model (about 412 MB) is not in git. Choose one way to get it:
+
+- **You have the model archive:** unzip it so the files are in
+  `ml-service/models/ner/teacher-run1/`.
+- **You have access to the project's Google Cloud bucket:** run
+  `gcloud auth application-default login`. The service downloads the model on its first start.
+- **Neither:** use the public model it was trained from. It is less accurate, but everything
+  works. Set these in `.env`:
+
+  ```ini
+  NER_MODEL_NAME=yashpwr/resume-ner-bert
+  NER_MODEL_REVISION=3ea6ecf44274c0947b6e627bd36c32ec0e8c3eb8
+  NER_MODEL_GCS_URI=
+  ```
+
+For advice written by Gemini, also set `GOOGLE_CLOUD_PROJECT` in `.env` and sign in with the
+`gcloud` command above. Without it, set `LLM_PROVIDER=none` and the template is used. Google
+access uses Application Default Credentials only; never add a Google API key.
+
+```bash
+uvicorn app.main:app --reload
+```
+
+### 3. Backend
+
+```bash
+cd backend
+APP_ADMIN_EMAILS=you@example.com mvn spring-boot:run
+```
+
+Flyway creates the tables on the first start. The account you register with that email becomes
+an administrator.
+
+### 4. Frontend
+
+```bash
+python3 -m http.server 4200 --directory frontend/src
+```
+
+Open <http://localhost:4200>. The pages must be served over HTTP; opening the files directly
+does not work.
+
+### 5. Load some jobs
+
+A new database has no jobs. Sign in with the admin account through
+[Swagger UI](http://localhost:8080/swagger-ui/index.html) and call `POST /admin/jobs/discover`.
+It finds companies, reads their job feeds and extracts the skills, in the background;
+`GET /admin/jobs/status` shows the progress. After that, jobs refresh daily at 06:30 India time
+while the backend is running.
+
+### Everything in Docker
+
+`docker compose up --build` runs all five services. It mounts your Google credentials file, so
+run `gcloud auth application-default login` first. The model is downloaded from the project's
+bucket, so your account needs access to it.
+
+## Tests
+
+```bash
+cd backend && mvn -B -q test
+```
+
+```bash
+cd ml-service && python -m pytest -q
+```
+
+```bash
+cd frontend && npm test
+```
+
+The NER model and Gemini are mocked. The ML tests download the public embedding model (about
+90 MB) once. The backend's migration test runs only when `MIGRATION_TEST_DB_URL` points to an
+empty PostgreSQL database, as it does in CI. [CI](.github/workflows/ci.yml) runs all three suites
+on every pull request and every push to `main`.
+
+## Main settings
+
+| Variable | Part | Default | Purpose |
+|---|---|---|---|
+| `APP_ADMIN_EMAILS` | Backend | empty | Accounts that become administrators |
+| `JWT_SECRET` | Backend | development only | Signs the login tokens. Set your own in any real deployment |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Backend | local PostgreSQL | Database |
+| `ML_SERVICE_BASE_URL` | Backend | `http://localhost:8000` | Where the ML service runs |
+| `CORS_ALLOWED_ORIGINS` | Backend | `http://localhost:4200` | Where the pages are served from |
+| `JOBS_REFRESH_CRON` | Backend | `0 30 6 * * *` | Daily job refresh, India time; `-` turns it off |
+| `LLM_PROVIDER` | ML service | `gemini` | `gemini`, `groq` or `none` |
+| `GOOGLE_CLOUD_PROJECT` | ML service | empty | Project that pays for Gemini, about $0.00008 per analysis |
+| `NER_MODEL_NAME`, `NER_MODEL_REVISION` | ML service | our model | Which NER model to load, and its pin |
+
+Every setting: [application.yml](backend/src/main/resources/application.yml) and
+[.env.example](ml-service/.env.example).
+
+## Project structure
+
+| Folder | Contents |
+|---|---|
+| [`frontend/`](frontend/README.md) | Web pages: plain HTML, one CSS file, JavaScript modules, no build step |
+| [`backend/`](backend/README.md) | Accounts, resumes, jobs and the database, grouped by feature |
+| [`ml-service/`](ml-service/README.md) | Resume reading, scoring, matching and job ranking; training code in `training/` |
+| [`deploy/`](deploy/README.md) | Docker Compose and Caddy for one virtual machine |
+| [`docs/`](docs/index.md) | Requirements, architecture, design and database |
+
+API documentation: [backend](http://localhost:8080/swagger-ui/index.html) and
+[ML service](http://localhost:8000/docs), while they are running.
+
+## Where the jobs come from
+
+Company names come from Wikidata and the public pages of the
+[Bangalore Startup Map](https://www.bangalorestartupmap.com). Jobs come only from the public feeds of
+Lever, Greenhouse and Ashby, and every job links to the original posting. LinkedIn, Naukri and
+Indeed are not scraped.
+
+## Known limits
+
+- Resumes must be in English and contain real text.
+- Jobs cover one city and three hiring tools. Companies on Workday or Keka are listed without
+  their jobs.
+- Emails are not verified, there is no password reset, and login attempts are not limited.
+- A resume can be deleted; a whole account cannot yet.
+- Resume files are not encrypted by the application.
+
+## Contributing and licence
+
+Work on a branch and open a pull request to `main`; see [CONTRIBUTING.md](CONTRIBUTING.md).
+[AGENTS.md](AGENTS.md) lists the project's rules. All rights reserved: see [LICENSE](LICENSE).

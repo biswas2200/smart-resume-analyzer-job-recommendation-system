@@ -7,7 +7,7 @@ import java.util.Map;
  * The versioned, hashed export of every role's currently-active skill
  * weights (FR-7.5), consumed by the ML service as {@code weights_snapshot.json}
  * (see {@code ml-service/app/services/skill_weights.py} and
- * docs/editions-and-parity.md §2).
+ * docs/lld.md §7.4).
  *
  * @param snapshotId this export's identifier (an ISO-8601 instant string)
  * @param createdAt  when this snapshot was assembled

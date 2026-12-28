@@ -1,111 +1,101 @@
 # Process flow
 
-Activity diagrams of the system's end-to-end flows as the user experiences them, with decision points and failure paths. [DFD](dfd.md) shows what data moves where, and [LLD](lld.md) shows the module call sequences.
+The main flows, with their decisions and failures.
 
-## 1. Core flow: "Analyze my resume" (implemented; `*` marks a planned step)
-
-```mermaid
-flowchart TD
-    Start([Candidate uploads a PDF\non the cloud web app]) --> Val{Valid input?}
-    Val -- No --> ErrIn[Return 400/415/422 — too large,\nunsupported type, damaged or scanned]
-    Val -- Yes --> ExtractText[Extract text, column-aware\n(document_extraction/)]
-    ExtractText --> Segment["Segment by headings*\nSkills / Experience / Education / other"]
-    Segment --> Dict["Dictionary skill match*\n(Aho-Corasick over taxonomy)"]
-    Segment --> Parse[NER on Experience + Education*\n(today: whole text)]
-    Parse --> ParseOK{Parse succeeded?}
-    ParseOK -- No --> ErrParse["Propagate error\n(hardening follow-up)"]
-    ParseOK -- Yes --> Norm[Normalize all skills\nagainst canonical taxonomy]
-    Dict --> Norm
-    Norm --> ATS[Score ATS compatibility\n— rules only]
-    Norm --> Lookup["Look up precomputed vectors*\n(MiniLM only for unknown skills)"]
-    Lookup --> Match["Rank roles: weighted mean*,\ncosine, round 2dp*, tie-break*"]
-    Match --> Gap[Derive skill gaps from\nmissing_skills per role]
-    ATS --> Explain
-    Match --> Explain
-    Gap --> Explain{explainer?}
-    Explain -- "template* (default)" --> Tmpl[Render deterministic\nexplanation]
-    Explain -- "llm (opt-in)" --> LLMCall[Call LLM: numbers → prose]
-    LLMCall --> ExplainOK{LLM available?}
-    ExplainOK -- No --> Degrade["Fall back to template\n(NFR-3.1)"]
-    ExplainOK -- Yes --> Assemble
-    Tmpl --> Assemble
-    Degrade --> Assemble[Assemble AnalyzeResponse\n+ engine_fingerprint*]
-    Assemble --> Return([Return to caller])
-```
-
-## 2. Flow: resume upload → dashboard (implemented, backend + frontend)
+## 1. Analysing a resume
 
 ```mermaid
 flowchart TD
-    U([Candidate uploads PDF]) --> V{PDF and ≤ 5 MB?}
-    V -- No --> E1[Reject with clear error — FR-1.3]
-    V -- Yes --> S[Store file in MinIO;\ncreate Resume version N+1 — FR-1.5]
-    S --> Call[Call ML Service POST /analyze-file\n(one call per upload)]
-    Call --> Persist[Persist ParsedProfile (incl. ATS,\nexplanation) and Recommendation rows]
-    Persist --> Dash[Render dashboard — profile,\nmatches, gaps, ATS score]
-    Dash --> Hist{View version history?}
-    Hist -- "Yes (all versions)" --> Trend[Version history +\nmatch-score trend — FR-6.2]
-    Hist -- No --> Done([Done])
-    Trend --> Done
+    A(["File arrives at the ML service"]) --> B{"PDF or DOCX?"}
+    B -- No --> E1["415"]
+    B -- Yes --> C{"Opens, and has at least 20 words?"}
+    C -- No --> E2["422 with the reason"]
+    C -- Yes --> D["Detect the field, score ATS checks"]
+    D --> F["Split into sections"]
+    F --> G["NER on Experience and Education"]
+    F --> H["Dictionary finds skills"]
+    G --> I["Join and repair the profile"]
+    H --> I
+    I --> J["Rank the field's roles, list gaps"]
+    J --> K{"Gemini available?"}
+    K -- Yes --> L["Gemini writes the advice"]
+    K -- No --> M["Template writes the advice"]
+    L --> N(["Return the analysis"])
+    M --> N
 ```
 
-## 3. Planned flow: job description matching
+## 2. From upload to dashboard
 
 ```mermaid
 flowchart TD
-    A([Candidate pastes job description]) --> B[Retrieve candidate's current\nnormalized skill profile]
-    B --> C[Extract JD skills\n(dictionary match)]
-    C --> D["Reuse matcher pipeline:\ncosine similarity vs. candidate vector"]
-    D --> E[Compute match % and\nmissing-keyword list — FR-8.2]
-    E --> F([Return targeted match result])
+    A(["User picks a file"]) --> B{"PDF or DOCX, up to 5 MB?"}
+    B -- No --> E["Message on the page"]
+    B -- Yes --> C["Backend asks the ML service to analyse it"]
+    C --> D{"Analysis worked?"}
+    D -- No --> F["Error shown, nothing stored"]
+    D -- Yes --> G["Store the file, then version, profile and matches"]
+    G --> H(["Dashboard shows the latest version"])
+    H --> I["Open or delete a version"]
 ```
 
-## 4. Flow: feedback → EMA skill-vector update → weights snapshot (implemented; snapshot planned)
+Deleting a version removes its file, profile, matches and votes. It can't be undone.
+
+## 3. Matching a job description
+
+```mermaid
+flowchart LR
+    A(["Paste the text"]) --> B["Find its skills"]
+    B --> C["Compare with the resume's stored skills"]
+    C --> D(["Score, matched, missing, closest role"])
+```
+
+## 4. Learning: votes and job demand update the weights
 
 ```mermaid
 flowchart TD
-    A([Candidate marks recommendation\nhelpful / not helpful]) --> B[Persist Feedback row, linked to\nRecommendation and active SkillVector\nversion — FR-10.2]
-    B --> C{Role has ≥ feedback-threshold\nvotes (default 5)?}
-    C -- No --> W[Wait]
-    C -- Yes --> D["signal = helpful ratio per skill\n(FeedbackService)"]
-    D --> E["new_weight = α·signal + (1−α)·old_weight\nα = 0.3 — FR-7.2"]
-    E --> F[Insert new SkillVector row, mark current;\nprior versions retained — FR-7.4]
-    F --> G["Admin exports weights snapshot*\nGET /roles/skill-vectors/snapshot — FR-7.5"]
-    G --> H["Snapshot exported for versioned\nrelease deployments"]
-    H --> I([Done])
+    A(["User votes on a match"]) --> B["Save the vote"]
+    B --> C{"Fifth, tenth, ... vote on this role?"}
+    C -- No --> Z(["Done"])
+    C -- Yes --> D["Signal: share of helpful votes per skill"]
+    J(["Daily job run"]) --> K["Signal: 0.5 + 0.5 × share ÷ top share"]
+    D --> E["new = 0.3 × signal + 0.7 × old"]
+    K --> E
+    E --> F["Save a new version, keep the old one"]
+    F --> G["Sent to the ML service after the daily run"]
 ```
 
-## 5. Archived flow: Community Edition run
-
-> Archived for reference; see [Archived: Community Edition](archive/community-edition.md).
+## 5. The daily job run
 
 ```mermaid
 flowchart TD
-    A([Archived CLI run: docker run --network none\nsra-community:X.Y.Z analyze resume.pdf]) --> B{Offline local image}
-    B --> C[Local parsing & template explanation]
-    C --> D([Local output generated])
+    A(["06:30 India time, or an administrator"]) --> B{"A task already running?"}
+    B -- Yes --> X(["Skip"])
+    B -- No --> C["Read each company's feed"]
+    C --> D{"Feed answered?"}
+    D -- "Board is gone" --> E["Close its jobs"]
+    D -- "Temporary error" --> F["Keep its jobs, note the error"]
+    D -- Yes --> G["Add new, update known, close missing"]
+    E --> H["Extract skills of new and changed jobs"]
+    F --> H
+    G --> H
+    H --> I["Measure demand per role, update weights"]
+    I --> K(["Send weights to the ML service"])
 ```
 
-## 6. Planned flow: model training and release gate (GCP Cloud Training)
+## 6. Training a model
 
 ```mermaid
 flowchart TD
-    A([Admin runs ml-service/training/ scripts\non GCP GPU VM / Vertex AI Workbench]) --> B[Export ONNX; compute sha256]
-    B --> C{Held-out F1 / ranking quality\n≥ previous release?}
-    C -- No --> X([Reject; keep current model])
-    C -- Yes --> D[Bump ENGINE_VERSION; point config at new hashes;\nrerun precompute_vectors.py]
-    D --> E[Regenerate golden suite; review diffs;\nreport Spearman vs previous release]
-    E --> F{Golden suite verified against engine API?}
-    F -- No --> X
-    F -- Yes --> G([Deploy updated model artifact to GCP production])
+    A(["Prepare and label data on Google Cloud"]) --> B["Fine-tune the teacher"]
+    B --> C["Distil the student"]
+    C --> D["Score both through the app's parser"]
+    D --> E{"Better than the model in use?"}
+    E -- No --> F(["Keep the current model"])
+    E -- Yes --> G["Upload to the bucket, change the pin and engine version"]
 ```
 
-## 7. Sequence: how flow 1 maps to real function calls
-
-See [LLD §3](lld.md#3-sequence-diagram-post-analyze-file-target-after-steps-13).
+This is done by hand; `ml-service/training/README.md` has the steps.
 
 ## Related documents
 
-- [Data Flow Diagram](dfd.md) · [Use Case Diagram](use-case-diagram.md) · [Low-Level Design](lld.md)
-- [Database Schema](database-schema.md): the `skill_vectors` table behind flow 4
-- [Editions & Parity](editions-and-parity.md): flows 5 and 6 in context
+[Data flow](dfd.md) · [Low-level design](lld.md) · [Database schema](database-schema.md)

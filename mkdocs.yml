@@ -39,7 +39,7 @@ nav:
   - SRS: srs.md
   - Abstraction Overview: abstraction-overview.md
   - Architecture: architecture.md
-  - Editions & Parity: editions-and-parity.md
+  - Result Determinism: editions-and-parity.md
   - HLD: hld.md
   - LLD: lld.md
   - Use Case Diagram: use-case-diagram.md

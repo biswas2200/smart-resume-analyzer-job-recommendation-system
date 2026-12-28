@@ -14,7 +14,7 @@ import java.util.TreeMap;
 /**
  * Builds the versioned, hashed weights snapshot (FR-7.5) the core engine
  * consumes as {@code weights_snapshot.json} -- see
- * docs/editions-and-parity.md §2 and docs/lld.md §7.4. Kept separate from
+ * docs/lld.md §7.4. Kept separate from
  * {@link SkillVectorService}, which only ever reasons about one role at a
  * time; this class's one job is collecting every role's currently-active
  * weights into the single exported document.

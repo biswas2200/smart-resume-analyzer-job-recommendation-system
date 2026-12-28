@@ -27,7 +27,7 @@ public class SkillVectorService {
     /**
      * The weight a (role, skill) pair starts at before any EMA update has ever
      * touched it -- matches {@code role_matcher.py}'s current implicit "every skill
-     * weighted equally" assumption (see docs/database-schema.md §4), so a
+     * weighted equally" assumption (see docs/database-schema.md §3), so a
      * freshly matched skill doesn't silently start at 0 and get under-weighted
      * relative to skills that already have real feedback behind them.
      */
