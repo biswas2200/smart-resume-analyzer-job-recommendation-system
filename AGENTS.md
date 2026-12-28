@@ -42,8 +42,8 @@ model, with no API call:
   SHA-256 of its weights (`NER_MODEL_REVISION`). A smaller distilled
   "student" (about 250 MB) is the alternative.
 - Code: `app/services/local_ner_parser.py` (NER), `sectioner.py` (splits the
-  resume into sections), `dictionary_skills.py` and `normalizer.py` (skills),
-  `gcs_download.py` (fetches the weights at start-up when the folder is
+  resume into sections), `dictionary_skill_extractor.py` and `skill_normalizer.py` (skills),
+  `gcs_downloader.py` (fetches the weights at start-up when the folder is
   missing).
 - The weights are not in git (`ml-service/models/` is ignored, too large).
   Unzip the model archive into `ml-service/models/ner/`, or let the service
@@ -63,7 +63,7 @@ model, with no API call:
 
 - Role matching: MiniLM (`all-MiniLM-L6-v2`) embeddings plus skill coverage
   against curated role catalogues in `ml-service/app/data/`.
-- Job ranking (`services/job_rank.py`):
+- Job ranking (`services/job_ranker.py`):
   `score = 0.45·coverage·evidence + 0.30·similarity + 0.25·role_fit`, with
   `evidence = min(1, job skills / 5)`; `0.5·role_fit` when a job's skills
   can't be read. Deterministic, no LLM.
@@ -73,7 +73,7 @@ model, with no API call:
   Ashby feeds. Every job links to the original posting.
 - Skill weights follow an EMA: `new = α·signal + (1−α)·old`, α = 0.3. Signals
   come from user feedback and from daily job-market demand
-  (`market_demand.py`; signal = 0.5 + 0.5·share/maxShare).
+  (`market_demand_analyzer.py`; signal = 0.5 + 0.5·share/maxShare).
 - One version of the product: there are no tiers. Every account gets five role matches, the
   AI-written narrative, JD match, unlimited analyses and history. `LLM_DAILY_BUDGET_USD`
   (off by default) is the operator's cost brake.

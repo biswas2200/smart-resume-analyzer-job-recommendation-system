@@ -13,7 +13,7 @@ import java.util.Optional;
 /**
  * Owns the versioned, EMA-weighted skill-vector store (FR-7.1-FR-7.4): the
  * "temporal" half of the temporal recommendation system, as opposed to
- * {@code matcher.py}'s current implicit "every skill weighted equally"
+ * {@code role_matcher.py}'s current implicit "every skill weighted equally"
  * assumption. Deliberately has no knowledge of {@code Feedback} -- computing
  * {@code new_signal} from accumulated feedback is {@code FeedbackService}'s
  * job (it already depends on this package via {@code Feedback.skillVectorVersion});
@@ -26,7 +26,7 @@ public class SkillVectorService {
 
     /**
      * The weight a (role, skill) pair starts at before any EMA update has ever
-     * touched it -- matches {@code matcher.py}'s current implicit "every skill
+     * touched it -- matches {@code role_matcher.py}'s current implicit "every skill
      * weighted equally" assumption (see docs/database-schema.md §4), so a
      * freshly matched skill doesn't silently start at 0 and get under-weighted
      * relative to skills that already have real feedback behind them.

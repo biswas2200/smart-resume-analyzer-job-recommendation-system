@@ -11,14 +11,14 @@ once per resume upload -- a multipart file (PDF or DOCX) in, the full
 explanation, lock state) out. `POST /parse-file` is the same file-upload
 pattern for parsing alone; `/parse`, `/detect-domain`, `/match`, `/match-jd`,
 `/ats-score`, and `/analyze` (routers/analyze.py) take raw text directly, for
-callers that already have it. `/match-jd` (services/jd_match.py) scores an
+callers that already have it. `/match-jd` (services/jd_matcher.py) scores an
 already-extracted skill set against one pasted job description --
 deterministic, no LLM: JD skills are dictionary hits against both taxonomies,
 `score = 0.6 * coverage + 0.4 * embedding similarity`, with matched/missing
 lists and the closest catalogue role. The backend exposes it
 as `POST /resumes/{id}/jd-match`.
 
-Job recommendations (routers/jobs.py, services/job_rank.py), also
+Job recommendations (routers/jobs.py, services/job_ranker.py), also
 deterministic and LLM-free: `POST /extract-job-skills` returns each job
 posting's skills with the same extractor `/match-jd` uses (the backend stores
 them once per posting), and `POST /rank-jobs` ranks jobs for a resume:
@@ -28,7 +28,7 @@ them once per posting), and `POST /rank-jobs` ranks jobs for a resume:
 `0.5 * role fit` when a job's skills couldn't be read), each job with matched/missing skills
 and a one-line reason. Embeddings of skills and titles are cached in memory.
 
-Job-market demand (services/market_demand.py, SRS FR-7.6): `POST /market-demand`
+Job-market demand (services/market_demand_analyzer.py, SRS FR-7.6): `POST /market-demand`
 groups open jobs by the catalogue role their title is closest to and returns,
 per role with at least 3 jobs, the skills they ask for and an EMA signal per
 catalogue skill. The backend feeds those into its skill weights and pushes the
@@ -41,7 +41,7 @@ result back with `PUT /weights-snapshot`, which writes
 `engine` (`local` or `llm`).
 `services/domain_classifier.py` assigns one to every resume deterministically
 (dictionary hits + MiniLM similarity to the domain descriptions -- never an
-LLM), and `services/pipeline.py` then routes:
+LLM), and `services/analysis_pipeline.py` then routes:
 
 | Domain engine | What happens |
 |---|---|
@@ -103,7 +103,7 @@ provider:
 | Thinking off (`thinking_budget=0`) -- thinking tokens are billed as output, 8x the input rate | `GeminiLLMClient._generate` | `GEMINI_THINKING_BUDGET=0` |
 | Whitespace-compacted, length-capped resume text in the extraction prompt | `parser.compact_resume_text` | `LLM_MAX_INPUT_CHARS=16000` |
 | JSON mode + `temperature=0` for extraction (no fences/prose to pay for; same JSON for the same resume) | `_generate` | always |
-| Bounded output: prompt asks for compact fields / <=180 words, plus hard `max_output_tokens` | `parser.py`, `explainer.py` | `3072` / `600` tokens |
+| Bounded output: prompt asks for compact fields / <=180 words, plus hard `max_output_tokens` | `resume_parser.py`, `explainer.py` | `3072` / `600` tokens |
 | Gaps block dropped from the narrative prompt (it duplicated each match's `missing` list) | `explainer._build_user_prompt` | always |
 | In-process completion cache keyed by (provider, model, options, prompts) | `_ProviderClient.complete` | `LLM_CACHE_SIZE=256` |
 | Usage ledger: token counts from each response, priced with `LLM_*_USD_PER_1M` | `UsageLedger` | `0.30` / `2.50` per 1M |

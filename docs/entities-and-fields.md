@@ -52,10 +52,10 @@ class ResumeProfile(BaseModel):
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `name` | `str` | `""` | Candidate's full name as extracted by `parser.py`: the local NER model by default, or the LLM if `PARSER_BACKEND=llm`. |
-| `email` | `str` | `""` | Contact email extracted from the resume. This is separate from `ats_score.py`'s own email regex check; different modules compute the two for different purposes. |
+| `name` | `str` | `""` | Candidate's full name as extracted by `resume_parser.py`: the local NER model by default, or the LLM if `PARSER_BACKEND=llm`. |
+| `email` | `str` | `""` | Contact email extracted from the resume. This is separate from `ats_scorer.py`'s own email regex check; different modules compute the two for different purposes. |
 | `phone` | `str` | `""` | Contact phone number, as written. |
-| `skills` | `list[str]` | `[]` | Raw, extracted skill strings, not yet normalized. Normalization happens downstream in `normalizer.py` before matching. |
+| `skills` | `list[str]` | `[]` | Raw, extracted skill strings, not yet normalized. Normalization happens downstream in `skill_normalizer.py` before matching. |
 | `experience` | `list[ExperienceEntry]` | `[]` | Work history entries, in the order extracted. |
 | `education` | `list[EducationEntry]` | `[]` | Education entries, in the order extracted. |
 
@@ -108,7 +108,7 @@ class MatchResponse(BaseModel):
 | `RoleMatch.role` | `str` | Role title from the curated dataset, e.g. `"Backend Software Engineer"`. |
 | `RoleMatch.score` | `float` | Cosine similarity between candidate and role skill vectors. Today rounded to 4 decimals after sorting. Planned for step 1: rounded to 2 decimals before sorting, with ties broken by role name, so ranking is identical across CPU architectures (FR-3.5). |
 | `RoleMatch.matched_skills` | `list[str]` | Role-required skills the candidate's normalized skill set contains. |
-| `RoleMatch.missing_skills` | `list[str]` | Role-required skills the candidate's normalized skill set does not contain. This is the exact input to `gap_analysis.py`. |
+| `RoleMatch.missing_skills` | `list[str]` | Role-required skills the candidate's normalized skill set does not contain. This is the exact input to `gap_analyzer.py`. |
 | `MatchResponse.matches` | `list[RoleMatch]` | Sorted descending by `score`, truncated to the requested `top_n`. |
 
 ### 1.6 `AtsCheck` and `AtsScoreResponse`
@@ -161,7 +161,7 @@ class AnalyzeResponse(BaseModel):
 | Field | Type | Description |
 |---|---|---|
 | `GapAnalysis.role` | `str` | Role this gap breakdown applies to, one entry per role in `matches`. |
-| `GapAnalysis.missing_skills` | `list[str]` | Copied directly from the corresponding `RoleMatch.missing_skills` (see `gap_analysis.py`; it is derived, not computed separately). |
+| `GapAnalysis.missing_skills` | `list[str]` | Copied directly from the corresponding `RoleMatch.missing_skills` (see `gap_analyzer.py`; it is derived, not computed separately). |
 | `AnalyzeResponse.profile` | `ResumeProfile` | The parsed candidate profile. |
 | `AnalyzeResponse.ats_score` | `AtsScoreResponse` | The full ATS breakdown. |
 | `AnalyzeResponse.matches` | `list[RoleMatch]` | Top-N ranked role matches. |
@@ -431,7 +431,7 @@ public class SkillVector {
 | `id` | `UUID` | Primary key. |
 | `role` | `Role` | Role this weighted skill belongs to. |
 | `skill` | `String` | Canonical skill name. |
-| `weight` | `double` | Current EMA-computed weight. It replaces the implicit "every skill weighted equally" assumption in today's `matcher.py`. |
+| `weight` | `double` | Current EMA-computed weight. It replaces the implicit "every skill weighted equally" assumption in today's `role_matcher.py`. |
 | `versionTimestamp` | `Instant` | When this version was written. Every EMA update inserts a new row instead of changing this one (FR-7.4). |
 | `current` | `boolean` | `true` for exactly one row per `(role, skill)` at a time; that is the row `/match` reads. |
 

@@ -42,7 +42,7 @@ public class MarketDemandService {
     static final int SKILLS_SHOWN = 10;
 
     private final JobPostingRepository postings;
-    private final MarketDemandStore store;
+    private final MarketDemandWriter store;
     private final MarketSkillDemandRepository demand;
     private final SkillVectorSnapshotService snapshots;
     private final MlServiceClient mlServiceClient;
@@ -51,7 +51,7 @@ public class MarketDemandService {
     private final RecommendationRepository recommendations;
     private final Clock clock;
 
-    public MarketDemandService(JobPostingRepository postings, MarketDemandStore store,
+    public MarketDemandService(JobPostingRepository postings, MarketDemandWriter store,
                                MarketSkillDemandRepository demand, SkillVectorSnapshotService snapshots,
                                MlServiceClient mlServiceClient, ResumeRepository resumes,
                                ParsedProfileRepository profiles, RecommendationRepository recommendations, Clock clock) {

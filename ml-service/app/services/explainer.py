@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from app.config import get_settings
 from app.models.schemas import AtsScoreResponse, DomainDetection, GapAnalysis, ResumeProfile, RoleMatch
-from app.services.ats_score import MIN_WORD_COUNT
+from app.services.ats_scorer import MIN_WORD_COUNT
 from app.services.llm_client import LLMClient, get_llm_client
 
 log = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ LOCKED_MESSAGES = {
         "-- try again tomorrow."
     ),
 }
-# What to do about each failed ATS check (ats_score.BASE_CHECK_WEIGHTS), in
+# What to do about each failed ATS check (ats_scorer.BASE_CHECK_WEIGHTS), in
 # the user's words -- the check names themselves are identifiers, not copy.
 # A check added later without an entry here falls back to its name with the
 # underscores spaced out, never to a raw identifier.

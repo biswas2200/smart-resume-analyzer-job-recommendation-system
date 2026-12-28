@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, UploadFile
 
 from app.models.schemas import AnalyzeResponse, ParseResponse
-from app.services import pipeline
+from app.services import analysis_pipeline
 from app.services.document_extraction.base import (
     ExtractedText,
     UnreadableDocumentError,
@@ -19,7 +19,7 @@ from app.services.document_extraction.base import (
     require_readable,
 )
 from app.services.document_extraction.registry import get_extractor_for_filename
-from app.services.parser import parse_resume
+from app.services.resume_parser import parse_resume
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -76,11 +76,11 @@ async def analyze_file(
 ) -> AnalyzeResponse:
     """File-upload counterpart to POST /analyze: extract text the same way
     parse_file() does, then run the exact same pipeline (services/
-    pipeline.py) as analyze.py's analyze(), so a caller that only has the
+    analysis_pipeline.py) as analyze.py's analyze(), so a caller that only has the
     raw file (e.g. the backend, which never sees resume text) gets one round
     trip instead of extracting text itself.
     """
     extracted = await _extract_text(file)
-    return pipeline.analyze_text(
+    return analysis_pipeline.analyze_text(
         extracted.text, top_n=top_n, hidden_word_count=extracted.hidden_word_count,
     )

@@ -2,7 +2,7 @@
 model (by default our fine-tune of yashpwr/resume-ner-bert, loaded from
 models/ner/teacher-run1; see Settings.ner_model_name) fully offline -- no API key, no outbound
 network call per request, no per-request cost. This is the default parsing
-backend (see Settings.parser_backend in app/config.py); parser.py falls back
+backend (see Settings.parser_backend in app/config.py); resume_parser.py falls back
 to the LLM-based path only when explicitly configured to.
 
 The model tags flat entity spans (one BIO-tagged label per token) with no
@@ -26,8 +26,8 @@ from typing import Callable
 
 from app.config import SERVICE_DIR, get_settings
 from app.models.schemas import EducationEntry, ExperienceEntry, ResumeProfile
-from app.services.dictionary_skills import find_skills
-from app.services.normalizer import normalize_skills
+from app.services.dictionary_skill_extractor import find_skills
+from app.services.skill_normalizer import normalize_skills
 from app.services.sectioner import split_sections
 
 # One row of transformers.pipeline("token-classification", ...) output with
@@ -141,7 +141,7 @@ def parse_resume_local(
     sections (split_sections), which is both cheaper and more accurate than
     running it over the whole document -- skills are instead found by
     deterministic dictionary matching over the *whole* text
-    (dictionary_skills.find_skills) and merged with whatever "Skills" entity
+    (dictionary_skill_extractor.find_skills) and merged with whatever "Skills" entity
     spans the NER pass happens to also produce, for recall. A resume with no
     heading this sectioner recognizes falls back to feeding the NER model
     the whole text, unchanged from the pre-step-2 pipeline.
@@ -251,7 +251,7 @@ def ensure_local_model(settings) -> None:
     if path is None or path.is_dir():
         return
 
-    from app.services.gcs_download import download_folder
+    from app.services.gcs_downloader import download_folder
 
     staging = path.parent / f".{path.name}.download"
     logger.info("NER model %s missing; downloading %s", path, settings.ner_model_gcs_uri)

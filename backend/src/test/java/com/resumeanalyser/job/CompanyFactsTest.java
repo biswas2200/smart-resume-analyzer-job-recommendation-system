@@ -19,11 +19,11 @@ import static org.mockito.Mockito.when;
 class CompanyFactsTest {
 
     @Mock private CompanyRepository companies;
-    @Mock private WikidataCompanySource wikidata;
-    @Mock private StartupMapSource startupMap;
-    @Mock private AtsDetector detector;
+    @Mock private WikidataCompanyClient wikidata;
+    @Mock private StartupMapCompanyClient startupMap;
+    @Mock private AtsProviderDetector detector;
     @Mock private JobPostingWriter writer;
-    @Mock private Throttle throttle;
+    @Mock private RequestThrottler throttle;
     @Mock private JobsProperties properties;
 
     private CompanyService service;

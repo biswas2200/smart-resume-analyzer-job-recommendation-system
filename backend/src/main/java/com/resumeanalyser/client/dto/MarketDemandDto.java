@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * The ML service's job-market demand ({@code POST /market-demand}, see
- * {@code ml-service/app/services/market_demand.py}): open jobs in, per
+ * {@code ml-service/app/services/market_demand_analyzer.py}): open jobs in, per
  * catalogue role the skills they ask for and one EMA signal per catalogue skill out.
  */
 public final class MarketDemandDto {

@@ -1,5 +1,5 @@
-import { getFeedbackFor, submit as submitFeedback } from '../api/feedback-api.js';
-import { getInDemand } from '../api/jobs-api.js';
+import { getFeedbackFor, submitFeedback } from '../api/feedback-api.js';
+import { getInDemandSkills } from '../api/jobs-api.js';
 import { getDashboard } from '../api/recommendation-api.js';
 import { matchJobDescription, reanalyze } from '../api/resume-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
@@ -7,7 +7,7 @@ import { byId, cloneTemplate, el, field, hide, renderChips, setBusy, setText, sh
 import { readJson, writeJson } from '../core/local-store.js';
 import { getUser, requireAuth } from '../core/session.js';
 import { hydrateIcons, icon } from '../components/icons.js';
-import { renderShell, setActive } from '../components/shell.js';
+import { renderShell, setActive } from '../components/app-shell.js';
 import {
   JD_MAX_CHARS,
   asPercent,
@@ -35,7 +35,7 @@ import {
   paragraphs,
   scoreBand,
   scorePercent,
-} from './insights.js';
+} from './dashboard-insights.js';
 
 // The dashboard for the latest resume version, in three tabs driven by the address hash:
 // - #overview: ATS score and band, detected field, best match, every ATS check with how to fix
@@ -44,7 +44,7 @@ import {
 //   helpful/not-helpful feedback (FR-10.1). When the field needs the AI engine and this
 //   analysis could not use it, a locked card whose wording follows `lockReason` shows instead.
 // - #jd: the job-description match.
-// Lock decisions live in dashboard-rules.js, the wording in insights.js.
+// Lock decisions live in dashboard-rules.js, the wording in dashboard-insights.js.
 
 const TABS = ['overview', 'matches', 'jd'];
 const TAB_LABELS = { overview: 'Dashboard', matches: 'Role matches', jd: 'JD match' };
@@ -294,7 +294,7 @@ function renderRecommendations(data) {
 async function addDemand(cards) {
   let inDemand;
   try {
-    inDemand = await getInDemand();
+    inDemand = await getInDemandSkills();
   } catch (error) {
     console.error('Could not load in-demand skills', error);
     return;

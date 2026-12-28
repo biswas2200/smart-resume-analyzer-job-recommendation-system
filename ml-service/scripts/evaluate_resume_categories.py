@@ -1,6 +1,6 @@
 """Measure how the local pipeline (no LLM at all) reads real resumes from every job field.
 
-Runs services/pipeline.py over PDFs from the LiveCareer resume set
+Runs services/analysis_pipeline.py over PDFs from the LiveCareer resume set
 (datasets/archive/data/data/<CATEGORY>/*.pdf, 24 categories, not in git) with the narrative
 forced to the deterministic template, so nothing leaves the machine, and prints:
 
@@ -76,11 +76,11 @@ def main() -> int:
         return 2
 
     # Imported late: they load the NER model and the embedding model.
-    from app.services import local_ner_parser, pipeline
+    from app.services import analysis_pipeline, local_ner_parser
     from app.services.document_extraction.registry import get_extractor_for_filename
 
-    original_explain = pipeline.explain_results
-    pipeline.explain_results = lambda *a, **k: original_explain(*a, **{**k, "backend": "template"})
+    original_explain = analysis_pipeline.explain_results
+    analysis_pipeline.explain_results = lambda *a, **k: original_explain(*a, **{**k, "backend": "template"})
 
     random.seed(args.seed)
     totals: collections.Counter = collections.Counter()
@@ -98,7 +98,7 @@ def main() -> int:
             except Exception:  # an unreadable PDF is not what is measured here
                 continue
             started = time.perf_counter()
-            result = pipeline.analyze_text(text, top_n=5)
+            result = analysis_pipeline.analyze_text(text, top_n=5)
             seconds += time.perf_counter() - started
             jobs, education = result.profile.experience, result.profile.education
             totals["resumes"] += 1

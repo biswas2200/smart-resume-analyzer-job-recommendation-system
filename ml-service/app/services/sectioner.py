@@ -1,6 +1,6 @@
 """Splits resume text into named sections by heading detection (FR-1.6), so
 local_ner_parser.py can scope the NER model to just Experience and Education
-instead of running it over the whole document (dictionary_skills.py still
+instead of running it over the whole document (dictionary_skill_extractor.py still
 scans the whole text -- skills can appear anywhere, not just under a "Skills"
 heading -- see docs/lld.md §3's sequence diagram).
 

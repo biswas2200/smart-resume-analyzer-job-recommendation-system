@@ -101,7 +101,7 @@ public class JobPostingWriter {
     private static void copy(FeedPosting item, JobPosting posting) {
         String description = cut(item.description(), MAX_DESCRIPTION);
         if (!description.equals(posting.getDescription()) || !cut(item.title(), 512).equals(posting.getTitle())) {
-            posting.setSkills(null); // re-extracted by JobSkillService
+            posting.setSkills(null); // re-extracted by JobSkillExtractionService
         }
         posting.setTitle(cut(item.title(), 512));
         posting.setLocation(cut(String.join(" · ", item.locations()), 512));

@@ -33,15 +33,15 @@ flowchart TB
         ROUTER["FastAPI routers\n/parse /parse-file /match /ats-score /analyze /analyze-file /health"]
         UPLOAD["document_extraction/\nPDF → text (column-aware)"]
         SECT["sectioner.py\nheadings → sections"]
-        DICT["dictionary_skills.py\nAho-Corasick over taxonomy"]
-        PARSER["parser.py\n→ local NER (default) | LLM (non-eng)"]
+        DICT["dictionary_skill_extractor.py\nAho-Corasick over taxonomy"]
+        PARSER["resume_parser.py\n→ local NER (default) | LLM (non-eng)"]
         NER["local_ner_parser.py\nresume-ner-bert"]
-        NORM["normalizer.py"]
-        MATCH["matcher.py\nvector lookup, weighted mean,\n2-dp rounding"]
+        NORM["skill_normalizer.py"]
+        MATCH["role_matcher.py\nvector lookup, weighted mean,\n2-dp rounding"]
         VEC["skill_vectors.npy / role_vectors.npy\nweights_snapshot.json"]
         EMB["embeddings.py\n(fallback for unknown skills)"]
-        ATS["ats_score.py"]
-        GAP["gap_analysis.py"]
+        ATS["ats_scorer.py"]
+        GAP["gap_analyzer.py"]
         EXPL["explainer.py\ntemplate (default) | llm narrative"]
         FP["engine_fingerprint"]
     end
@@ -92,12 +92,12 @@ No path that produces a number touches the LLM:
 flowchart LR
     subgraph Deterministic["Deterministic core — reproducible, explainable, no LLM, no network"]
         direction TB
-        S["sectioner* + dictionary_skills*"]
+        S["sectioner* + dictionary_skill_extractor*"]
         NER["local NER (pinned model)"]
-        N["normalizer.py\nraw skill → canonical"]
-        M["matcher.py\nvector lookup · cosine · round(2) · tie-break"]
-        A["ats_score.py\nregex + keyword rubric"]
-        G["gap_analysis.py\nset difference"]
+        N["skill_normalizer.py\nraw skill → canonical"]
+        M["role_matcher.py\nvector lookup · cosine · round(2) · tie-break"]
+        A["ats_scorer.py\nregex + keyword rubric"]
+        G["gap_analyzer.py\nset difference"]
         T["explainer.py (template*)"]
         S --> N --> M --> G
         NER --> N
@@ -107,7 +107,7 @@ flowchart LR
     end
     subgraph LLMScoped["LLM-scoped — optional, behind LLMClient Protocol"]
         direction TB
-        P["parser.py LLM path\n(opt-in extraction)"]
+        P["resume_parser.py LLM path\n(opt-in extraction)"]
         E["explainer.py (llm)\nNarrative only"]
     end
     P -.->|profile.skills| N
@@ -174,12 +174,12 @@ Request lifecycle for `POST /analyze-file` (the backend's one call per upload). 
 1. Extract: `document_extraction/pdf_extractor.py` produces column-aware text.
 2. Segment*: `sectioner.py` splits the text into Skills / Experience / Education / other by heading detection (fallback: whole text).
 3. Contact: email/phone regex.
-4. Skills: `dictionary_skills.py`* matches taxonomy variants over the whole text; NER "Skills" spans are merged in for recall.
+4. Skills: `dictionary_skill_extractor.py`* matches taxonomy variants over the whole text; NER "Skills" spans are merged in for recall.
 5. NER: `local_ner_parser.py` runs the pinned model on the Experience and Education sections only (today: whole text in 380-word chunks).
-6. Normalize: `normalizer.py` maps every skill to its canonical form.
-7. Match: `matcher.py` looks up precomputed vectors* (MiniLM only for out-of-taxonomy skills), applies the weights snapshot*, ranks by cosine similarity rounded to 2 dp* with a deterministic tie-break*.
-8. ATS: `ats_score.py` runs independently on the raw text.
-9. Gaps: `gap_analysis.py` projects `missing_skills`.
+6. Normalize: `skill_normalizer.py` maps every skill to its canonical form.
+7. Match: `role_matcher.py` looks up precomputed vectors* (MiniLM only for out-of-taxonomy skills), applies the weights snapshot*, ranks by cosine similarity rounded to 2 dp* with a deterministic tie-break*.
+8. ATS: `ats_scorer.py` runs independently on the raw text.
+9. Gaps: `gap_analyzer.py` projects `missing_skills`.
 10. Explain: `explainer.py` calls the LLM for the narrative, or renders the template when the AI engine is unavailable. Either way it cannot change a number.
 11. Fingerprint*: the response carries `engine_fingerprint`.
 12. Persist (web editions): the backend stores `Resume`, `ParsedProfile` (incl. ATS and explanation), `Recommendation` rows; feedback later drives the EMA update and the next weights snapshot.

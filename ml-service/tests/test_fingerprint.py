@@ -30,5 +30,5 @@ def test_engine_fingerprint_is_stable_across_calls():
 
 def test_engine_fingerprint_reports_uniform_weights_snapshot_by_default():
     # No weights_snapshot.json ships by default (Community Edition's
-    # default state) -- see test_weights.py.
+    # default state) -- see test_skill_weights.py.
     assert engine_fingerprint().weights_snapshot_id == "uniform"

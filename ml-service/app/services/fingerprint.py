@@ -21,7 +21,7 @@ from functools import lru_cache
 
 from app.config import DATA_DIR, get_settings
 from app.models.schemas import EngineFingerprint
-from app.services.weights import snapshot_id
+from app.services.skill_weights import snapshot_id
 
 # Order is fixed so the combined hash is stable; a file that is absent (a
 # stripped-down build) hashes as empty rather than failing.

@@ -28,11 +28,11 @@ flowchart TB
 
     P0(("0.5\nExtract Text\n(document_extraction/)"))
     P05(("0.7\nSegment Sections*\n(sectioner.py)"))
-    P1(("1.0\nExtract Entities\n(dictionary_skills.py* +\nlocal_ner_parser.py)"))
-    P2(("2.0\nNormalize Skills\n(normalizer.py)"))
-    P3(("3.0\nMatch Roles\n(matcher.py: vector lookup*,\nweighted mean*, round 2dp*)"))
-    P4(("4.0\nScore ATS\n(ats_score.py)"))
-    P5(("5.0\nAnalyze Gaps\n(gap_analysis.py)"))
+    P1(("1.0\nExtract Entities\n(dictionary_skill_extractor.py* +\nlocal_ner_parser.py)"))
+    P2(("2.0\nNormalize Skills\n(skill_normalizer.py)"))
+    P3(("3.0\nMatch Roles\n(role_matcher.py: vector lookup*,\nweighted mean*, round 2dp*)"))
+    P4(("4.0\nScore ATS\n(ats_scorer.py)"))
+    P5(("5.0\nAnalyze Gaps\n(gap_analyzer.py)"))
     P6(("6.0\nExplain\n(template* | llm)"))
     P7(("6.5\nStamp Fingerprint*\n(config.py)"))
 

@@ -60,7 +60,7 @@ class MarketDemandTest {
 
     @Test
     void store_replacesTheDemandTable_andFeedsEachRolesSignalsIntoItsEmaWeights() {
-        MarketDemandStore store = new MarketDemandStore(demand, roles, skillVectors);
+        MarketDemandWriter store = new MarketDemandWriter(demand, roles, skillVectors);
         when(roles.findByTitle("Backend Software Engineer")).thenReturn(Optional.empty());
         when(roles.save(any(Role.class))).thenAnswer(inv -> inv.getArgument(0));
         when(skillVectors.recomputeAll(any(), any())).thenReturn(List.of(new SkillVector(), new SkillVector(), new SkillVector()));
@@ -79,14 +79,14 @@ class MarketDemandTest {
         assertThat(role.getValue().getDomain()).isEqualTo("engineering");
     }
 
-    private MarketDemandService service(MarketDemandStore store) {
+    private MarketDemandService service(MarketDemandWriter store) {
         return new MarketDemandService(postings, store, demand, snapshots, ml, resumes, profiles, recommendations,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
     void update_sendsOnlyJobsWithSkills_thenInstallsTheNewWeights() {
-        MarketDemandStore store = org.mockito.Mockito.mock(MarketDemandStore.class);
+        MarketDemandWriter store = org.mockito.Mockito.mock(MarketDemandWriter.class);
         JobPosting withSkills = posting("Backend Engineer", List.of("Java"));
         JobPosting notYetRead = posting("Designer", null);
         when(postings.findAllByActiveTrueOrderByFirstSeenAtDesc(any())).thenReturn(List.of(withSkills, notYetRead));
@@ -105,7 +105,7 @@ class MarketDemandTest {
 
     @Test
     void update_keepsTheOldWeights_whenTheMlServiceIsDown() {
-        MarketDemandStore store = org.mockito.Mockito.mock(MarketDemandStore.class);
+        MarketDemandWriter store = org.mockito.Mockito.mock(MarketDemandWriter.class);
         when(postings.findAllByActiveTrueOrderByFirstSeenAtDesc(any())).thenReturn(List.of());
         MlServiceException down = new MlServiceException("Could not reach the ML service", false, null);
         when(ml.marketDemand(any())).thenThrow(down);

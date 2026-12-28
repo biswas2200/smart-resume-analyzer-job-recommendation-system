@@ -136,7 +136,7 @@ LockReason = Literal["community_edition", "ai_budget_exhausted"]
 
 class JdMatchRequest(BaseModel):
     """One pasted job description against an already-extracted skill set
-    (services/jd_match.py). `skills` are the candidate's, as the pipeline
+    (services/jd_matcher.py). `skills` are the candidate's, as the pipeline
     returned them; `domain` picks the catalogue for the closest-role hint."""
 
     skills: list[str]
@@ -145,7 +145,7 @@ class JdMatchRequest(BaseModel):
 
 
 class JdMatchResponse(BaseModel):
-    # 0.6 * coverage + 0.4 * similarity, 2 dp -- see services/jd_match.py.
+    # 0.6 * coverage + 0.4 * similarity, 2 dp -- see services/jd_matcher.py.
     score: float
     # Share of the JD's recognised skills the resume has exactly.
     coverage: float
@@ -222,7 +222,7 @@ class AnalyzeResponse(BaseModel):
     # use it: matches/gaps are then empty and lock_reason says why --
     # "community_edition" (no LLM provider in this deployment) or
     # "ai_budget_exhausted" (the operator's daily budget guard). See
-    # services/pipeline.py.
+    # services/analysis_pipeline.py.
     recommendations_locked: bool = False
     lock_reason: LockReason | None = None
     explanation: str
@@ -236,7 +236,7 @@ class AnalyzeResponse(BaseModel):
     llm_usage: LLMUsageSummary | None = None
 
 
-# --- Job recommendations (services/job_rank.py) -----------------------------
+# --- Job recommendations (services/job_ranker.py) -----------------------------
 
 
 class JobText(BaseModel):
@@ -283,7 +283,7 @@ class RankedJob(BaseModel):
     id: str
     # 0.45 * coverage * evidence + 0.30 * similarity + 0.25 * role_fit, 2 dp
     # (evidence = min(1, job skills / 5)); a job whose skills couldn't be read
-    # scores 0.5 * role_fit -- see services/job_rank.py.
+    # scores 0.5 * role_fit -- see services/job_ranker.py.
     score: float
     coverage: float
     similarity: float
@@ -300,7 +300,7 @@ class RankJobsResponse(BaseModel):
     engine_fingerprint: EngineFingerprint
 
 
-# --- Job-market demand (services/market_demand.py) ---------------------------
+# --- Job-market demand (services/market_demand_analyzer.py) ---------------------------
 
 
 class MarketDemandRequest(BaseModel):
@@ -322,7 +322,7 @@ class RoleDemand(BaseModel):
     # The skills these jobs ask for most, most-asked first.
     in_demand: list[SkillDemand]
     # One EMA signal in [0.5, 1.0] per skill in the role's catalogue entry
-    # (FR-7.2's new_signal; see services/market_demand.py).
+    # (FR-7.2's new_signal; see services/market_demand_analyzer.py).
     signals: dict[str, float]
 
 

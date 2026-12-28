@@ -98,7 +98,7 @@ public class WatchlistService {
      */
     public WatchedCompanyDto watchNew(User user, String name, String website, String careersUrl) {
         rateLimiter.recordChange(user.getId());
-        String domain = Domains.normalize(website);
+        String domain = WebDomainNormalizer.normalize(website);
         if (domain == null) {
             throw new BadRequestException("That doesn't look like a website address, e.g. acme.com");
         }

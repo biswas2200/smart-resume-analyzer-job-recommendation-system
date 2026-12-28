@@ -191,11 +191,11 @@ def test_each_new_domain_wins_its_own_resume(resume, expected):
 
 
 def test_the_catalogue_covers_every_llm_domain():
-    from app.services import matcher
+    from app.services import role_matcher
 
     for domain in domain_classifier.load_domains():
         if domain["engine"] == "llm":
-            assert len(matcher._roles_in(domain["id"])) >= 8, domain["id"]
+            assert len(role_matcher._roles_in(domain["id"])) >= 8, domain["id"]
 
 
 def test_role_evidence_separates_domains_the_description_alone_would_blur(monkeypatch):

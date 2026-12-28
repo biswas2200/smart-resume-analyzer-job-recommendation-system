@@ -1,9 +1,9 @@
-import { getRecommended, saveJob, unsaveJob } from '../api/jobs-api.js';
+import { getRecommendedJobs, saveJob, unsaveJob } from '../api/jobs-api.js';
 import { extractApiErrorMessage } from '../core/api-error.js';
 import { byId, cloneTemplate, field, renderChips, setText, show } from '../core/dom.js';
 import { requireAuth } from '../core/session.js';
 import { hydrateIcons } from '../components/icons.js';
-import { renderShell } from '../components/shell.js';
+import { renderShell } from '../components/app-shell.js';
 import {
   emptyState,
   employmentLabel,
@@ -41,7 +41,7 @@ if (requireAuth()) {
 async function load() {
   showStatus('loading');
   try {
-    const response = await getRecommended({
+    const response = await getRecommendedJobs({
       q: byId('job-query').value,
       workplace: byId('job-workplace').value,
     });

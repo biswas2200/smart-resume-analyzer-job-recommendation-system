@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.logging_setup import configure_logging, request_id_from, request_id_var
+from app.logging_config import configure_logging, request_id_from, request_id_var
 from app.models.schemas import HealthResponse
 from app.routers.analyze import router as analyze_router
 from app.routers.jobs import router as jobs_router

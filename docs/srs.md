@@ -134,7 +134,7 @@ Priority: High
 - FR-1.4 The system shall store the parsed structured profile associated with the user's account (web editions). [Implemented]
 - FR-1.5 The system shall retain each new upload as a distinct, timestamped version rather than overwriting the previous one. [Implemented]
 - FR-1.6 The system shall segment resume text into sections (Skills, Experience, Education, other) by heading detection before running the NER model, and shall run the NER model only on the Experience and Education sections. [Implemented] (`sectioner.py`; falls back to running NER over the whole text when no heading is recognized)
-- FR-1.7 The system shall extract skills by deterministic dictionary matching against the canonical taxonomy over the whole text, merging in NER-detected skill spans for recall. [Implemented] (`dictionary_skills.py`; token-based whole-text matching, not literally Aho-Corasick; see the module's docstring)
+- FR-1.7 The system shall extract skills by deterministic dictionary matching against the canonical taxonomy over the whole text, merging in NER-detected skill spans for recall. [Implemented] (`dictionary_skill_extractor.py`; token-based whole-text matching, not literally Aho-Corasick; see the module's docstring)
 
 ### 3.2 Skill normalization
 Priority: High
@@ -147,7 +147,7 @@ Priority: High
 Priority: Urgent (the System's core differentiator).
 
 - FR-3.1 The system shall generate a vector embedding for each candidate's normalized skill profile using a sentence-transformer model. [Implemented]
-- FR-3.2 The system shall compute cosine similarity between the candidate's skill-profile vector and each job role's weighted skill vector, using the weights snapshot in effect for the engine version. [Implemented] (`matcher.py` + `weights.py`; weight defaults to 1.0 per skill until an admin exports a snapshot via `GET /roles/skill-vectors/snapshot`)
+- FR-3.2 The system shall compute cosine similarity between the candidate's skill-profile vector and each job role's weighted skill vector, using the weights snapshot in effect for the engine version. [Implemented] (`role_matcher.py` + `skill_weights.py`; weight defaults to 1.0 per skill until an admin exports a snapshot via `GET /roles/skill-vectors/snapshot`)
 - FR-3.3 The system shall return a ranked list of the top N (default N = 5) recommended roles, each with a numeric match score. [Implemented]
 - FR-3.4 The system shall recompute a candidate's recommendations whenever a new resume version is uploaded. [Implemented]
 - FR-3.5 The system shall round every match score to two decimal places before ranking and shall break ties deterministically by role identifier, so that ranking is stable across CPU architectures. [Implemented]
@@ -182,14 +182,14 @@ Priority: Urgent
 - FR-7.2 The system shall update skill weights with `new_weight = α × new_signal + (1 − α) × old_weight`, α configurable (`app.skill-vector.alpha`, default 0.3). [Implemented]
 - FR-7.3 The system shall record each user's "helpful / not helpful" feedback and incorporate it into the EMA update as a weighted signal once a configurable threshold of feedback is reached. [Implemented]
 - FR-7.4 The system shall preserve prior weight-vector versions for auditability and trend reporting. [Implemented]
-- FR-7.5 The system shall export the current weights as a versioned, hashed snapshot (`{snapshot_id, created_at, weights}`) via an administrator endpoint; the core engine shall accept such a snapshot as its weights source, defaulting to uniform weights when none is supplied. [Implemented] (`GET /roles/skill-vectors/snapshot`, `weights.py`; nothing yet automates writing the export into `ml-service/app/data/weights_snapshot.json`, so an operator does that step by hand today)
-- FR-7.6 The system shall measure, daily, the share of each catalogue role's open jobs that ask for each skill, use it as that role's EMA signal (0.5 + 0.5 × share ÷ the role's most-asked share, so an unasked skill fades towards half weight, never to zero), install the updated weights in the core engine, and show users the most-asked skills for their top roles. [Implemented (v2.12)]: `ml-service/app/services/market_demand.py`, `POST /admin/jobs/market-demand`, `GET /jobs/in-demand`, `PUT /weights-snapshot`.
+- FR-7.5 The system shall export the current weights as a versioned, hashed snapshot (`{snapshot_id, created_at, weights}`) via an administrator endpoint; the core engine shall accept such a snapshot as its weights source, defaulting to uniform weights when none is supplied. [Implemented] (`GET /roles/skill-vectors/snapshot`, `skill_weights.py`; nothing yet automates writing the export into `ml-service/app/data/weights_snapshot.json`, so an operator does that step by hand today)
+- FR-7.6 The system shall measure, daily, the share of each catalogue role's open jobs that ask for each skill, use it as that role's EMA signal (0.5 + 0.5 × share ÷ the role's most-asked share, so an unasked skill fades towards half weight, never to zero), install the updated weights in the core engine, and show users the most-asked skills for their top roles. [Implemented (v2.12)]: `ml-service/app/services/market_demand_analyzer.py`, `POST /admin/jobs/market-demand`, `GET /jobs/in-demand`, `PUT /weights-snapshot`.
 
 ### 3.8 Job description (JD) matching
 Priority: Medium
 
 - FR-8.1 The system shall allow a user to paste a job description as free text (up to 20,000 characters). [Implemented (v2.3)]: `POST /resumes/{id}/jd-match`, the dashboard's "JD match" tab, available to every account.
-- FR-8.2 The system shall compute a match score and list matched and missing skills between the candidate's stored profile and the pasted JD, deterministically and without an LLM: JD skills are dictionary matches against both taxonomies, `score = 0.6 × coverage + 0.4 × embedding similarity` (2 dp), plus the catalogue role the JD most resembles (`ml-service/app/services/jd_match.py`). Nothing is persisted. [Implemented (v2.3), Premium]
+- FR-8.2 The system shall compute a match score and list matched and missing skills between the candidate's stored profile and the pasted JD, deterministically and without an LLM: JD skills are dictionary matches against both taxonomies, `score = 0.6 × coverage + 0.4 × embedding similarity` (2 dp), plus the catalogue role the JD most resembles (`ml-service/app/services/jd_matcher.py`). Nothing is persisted. [Implemented (v2.3), Premium]
 
 ### 3.9 ATS compatibility score
 Priority: Medium. Fully deterministic and rule-based, with no model involved.

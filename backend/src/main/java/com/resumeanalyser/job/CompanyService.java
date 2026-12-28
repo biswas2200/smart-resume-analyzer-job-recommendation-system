@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 /**
  * The company list: seeding it from Wikidata, adding one company by hand,
- * and finding each company's job feed ({@link AtsDetector}). A company whose
+ * and finding each company's job feed ({@link AtsProviderDetector}). A company whose
  * feed is found becomes ACTIVE and its jobs are stored at once.
  */
 @Service
@@ -25,11 +25,11 @@ public class CompanyService {
     private static final Logger log = LoggerFactory.getLogger(CompanyService.class);
 
     private final CompanyRepository companies;
-    private final WikidataCompanySource wikidata;
-    private final StartupMapSource startupMap;
-    private final AtsDetector detector;
+    private final WikidataCompanyClient wikidata;
+    private final StartupMapCompanyClient startupMap;
+    private final AtsProviderDetector detector;
     private final JobPostingWriter writer;
-    private final Throttle throttle;
+    private final RequestThrottler throttle;
     private final JobsProperties properties;
     private final Clock clock;
 
@@ -45,7 +45,7 @@ public class CompanyService {
         int updated = 0;
         int unmatched = 0;
         for (CompanyFactsRequest fact : facts) {
-            String domain = Domains.normalize(fact.domain());
+            String domain = WebDomainNormalizer.normalize(fact.domain());
             Optional<Company> known = domain == null ? Optional.empty() : companies.findByDomain(domain);
             if (known.isEmpty()) {
                 unmatched++;
@@ -73,8 +73,8 @@ public class CompanyService {
         return incoming == null || incoming.isBlank() ? current : incoming.trim();
     }
 
-    public CompanyService(CompanyRepository companies, WikidataCompanySource wikidata, StartupMapSource startupMap,
-                          AtsDetector detector, JobPostingWriter writer, Throttle throttle,
+    public CompanyService(CompanyRepository companies, WikidataCompanyClient wikidata, StartupMapCompanyClient startupMap,
+                          AtsProviderDetector detector, JobPostingWriter writer, RequestThrottler throttle,
                           JobsProperties properties, Clock clock) {
         this.companies = companies;
         this.wikidata = wikidata;
@@ -104,12 +104,12 @@ public class CompanyService {
 
     /** Adds every Bengaluru company Wikidata knows that we don't have yet, as PENDING. */
     public SeedSummary seedFromWikidata() {
-        List<WikidataCompanySource.WikidataCompany> found = wikidata.bengaluruCompanies();
+        List<WikidataCompanyClient.WikidataCompany> found = wikidata.bengaluruCompanies();
         int added = 0;
         int known = 0;
         int bad = 0;
-        for (WikidataCompanySource.WikidataCompany item : found) {
-            String domain = Domains.normalize(item.website());
+        for (WikidataCompanyClient.WikidataCompany item : found) {
+            String domain = WebDomainNormalizer.normalize(item.website());
             if (domain == null) {
                 bad++;
                 continue;
@@ -168,7 +168,7 @@ public class CompanyService {
         Map<String, Long> otherTools = new TreeMap<>();
         for (String page : pages) {
             throttle.pausePage();
-            Optional<StartupMapSource.MapCompany> read;
+            Optional<StartupMapCompanyClient.MapCompany> read;
             try {
                 read = startupMap.read(page);
             } catch (IllegalStateException e) {
@@ -176,12 +176,12 @@ public class CompanyService {
                 log.warn("Startup map page failed: {}", e.getMessage());
                 continue;
             }
-            if (read.isEmpty() || Domains.normalize(read.get().website()) == null) {
+            if (read.isEmpty() || WebDomainNormalizer.normalize(read.get().website()) == null) {
                 failed++;
                 continue;
             }
-            StartupMapSource.MapCompany item = read.get();
-            String domain = Domains.normalize(item.website());
+            StartupMapCompanyClient.MapCompany item = read.get();
+            String domain = WebDomainNormalizer.normalize(item.website());
             Optional<Company> known = companies.findByDomain(domain);
             Company company = known.orElseGet(() -> {
                 Company created = new Company();
@@ -197,7 +197,7 @@ public class CompanyService {
                 added++;
             }
             Optional<String> board = item.applyLinks().stream()
-                    .filter(link -> AtsDetector.boardFromUrl(link).isPresent())
+                    .filter(link -> AtsProviderDetector.boardFromUrl(link).isPresent())
                     .findFirst();
             String careersUrl = board.orElse(item.applyLinks().isEmpty() ? null : item.applyLinks().get(0));
             if (careersUrl != null) {
@@ -289,7 +289,7 @@ public class CompanyService {
      * @throws IllegalArgumentException if the website isn't a web address
      */
     public Company add(String name, String website, String careersUrl, CompanySource source) {
-        String domain = Domains.normalize(website);
+        String domain = WebDomainNormalizer.normalize(website);
         if (domain == null) {
             throw new IllegalArgumentException("Not a website address: " + website);
         }
@@ -314,7 +314,7 @@ public class CompanyService {
 
     /** Runs detection for one company and records the outcome; the postings are stored when a feed is found. */
     private Optional<JobPostingWriter.Applied> detect(Company company, String careersUrl) {
-        Optional<AtsDetector.Detection> found = detector.detect(company.getName(), company.getDomain(), careersUrl);
+        Optional<AtsProviderDetector.Detection> found = detector.detect(company.getName(), company.getDomain(), careersUrl);
         company.setLastCheckedAt(clock.instant());
         if (found.isEmpty()) {
             company.setStatus(CompanyStatus.UNSUPPORTED);
@@ -326,7 +326,7 @@ public class CompanyService {
             writer.closeAll(company);
             return Optional.empty();
         }
-        AtsDetector.Detection detection = found.get();
+        AtsProviderDetector.Detection detection = found.get();
         company.setStatus(CompanyStatus.ACTIVE);
         company.setAtsProvider(detection.provider());
         company.setAtsSlug(detection.slug());

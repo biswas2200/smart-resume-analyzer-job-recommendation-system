@@ -37,8 +37,8 @@ flowchart LR
 
 The code enforces the boundary in two ways:
 
-1. Module boundary. `normalizer.py`, `matcher.py`, `ats_score.py`, and `gap_analysis.py` have zero imports of `llm_client.py`, `local_ner_parser.py`, or any LLM/NER SDK. `explainer.py` is the only module that unconditionally touches an `LLMClient`; `parser.py` touches `local_ner_parser.py` by default and `llm_client.py` only when `PARSER_BACKEND=llm`.
-2. Interface boundary. `LLMClient` is a `typing.Protocol`: `parser.py`'s opt-in path and `explainer.py` depend on an abstract `.complete(system_prompt, user_prompt) -> str` shape, not on a concrete SDK's types (`GroqLLMClient`/`GeminiLLMClient` both implement it). That lets the test suite (`tests/test_pipeline.py`, `tests/test_llm_client.py`) substitute a `FakeLLMClient` and run fully offline. `local_ner_parser.py` uses the same seam at a smaller scale: `parse_resume_local()` takes an injectable pipeline callable, so its entity-clustering logic (`tests/test_local_ner_parser.py`) is testable without downloading the real model either.
+1. Module boundary. `skill_normalizer.py`, `role_matcher.py`, `ats_scorer.py`, and `gap_analyzer.py` have zero imports of `llm_client.py`, `local_ner_parser.py`, or any LLM/NER SDK. `explainer.py` is the only module that unconditionally touches an `LLMClient`; `resume_parser.py` touches `local_ner_parser.py` by default and `llm_client.py` only when `PARSER_BACKEND=llm`.
+2. Interface boundary. `LLMClient` is a `typing.Protocol`: `resume_parser.py`'s opt-in path and `explainer.py` depend on an abstract `.complete(system_prompt, user_prompt) -> str` shape, not on a concrete SDK's types (`GroqLLMClient`/`GeminiLLMClient` both implement it). That lets the test suite (`tests/test_analysis_pipeline.py`, `tests/test_llm_client.py`) substitute a `FakeLLMClient` and run fully offline. `local_ner_parser.py` uses the same seam at a smaller scale: `parse_resume_local()` takes an injectable pipeline callable, so its entity-clustering logic (`tests/test_local_ner_parser.py`) is testable without downloading the real model either.
 
 The point of the boundary is that the cost of using an LLM (non-determinism, latency, external dependency, price) is paid only where a user has chosen it: the narrative or the opt-in extraction path. With the planned `TemplateExplainer` as the default (step 1), the deterministic core plus the local NER model produce a complete result with no network and no API key. That is the precondition for the Community Edition and for result parity with the web app. The boundary is strict because of research on LLM judges (see [Editions & Parity §6](editions-and-parity.md#6-research-behind-the-design)): identical resumes get different scores from the same model even at temperature 0, and three LLMs disagreed on 39 % of resumes.
 
@@ -48,15 +48,15 @@ All skill data goes through one canonical representation before anything is comp
 
 ```mermaid
 flowchart LR
-    raw["Raw text\n'ReactJS', 'react.js', 'REACT'"] -->|normalizer.py\nlookup table| canon["Canonical skill\n'React'"]
+    raw["Raw text\n'ReactJS', 'react.js', 'REACT'"] -->|skill_normalizer.py\nlookup table| canon["Canonical skill\n'React'"]
     canon -->|embeddings.py\nsentence-transformers| vec["Embedding vector\n(384-dim, all-MiniLM-L6-v2)"]
-    vec -->|matcher.py\ncosine similarity| score["Match score\n(explainable: matched/missing\nare exact-string set ops)"]
+    vec -->|role_matcher.py\ncosine similarity| score["Match score\n(explainable: matched/missing\nare exact-string set ops)"]
 ```
 
 Two sub-abstractions stack here:
 
-- Canonicalization (`normalizer.py`) collapses spelling and casing variants before anything numeric happens, so matched/missing-skill lists stay exact and human-readable instead of becoming fuzzy embedding distances.
-- Vectorization (`embeddings.py`) is the only place where floating-point, model-dependent computation enters the pipeline. It sits behind two functions (`embed`, `cosine_similarity`), so the model can be swapped without touching `matcher.py`'s ranking logic. Planned for step 2: because the matcher only sees canonical skills, every skill and role vector is computed once at build time and shipped as a constant table (`skill_vectors.npy`, `role_vectors.npy`), and the model runs only for out-of-taxonomy skills. Constant vectors cannot drift between CPUs, and the remaining cosine arithmetic is rounded to two decimals before ranking, with a deterministic tie-break.
+- Canonicalization (`skill_normalizer.py`) collapses spelling and casing variants before anything numeric happens, so matched/missing-skill lists stay exact and human-readable instead of becoming fuzzy embedding distances.
+- Vectorization (`embeddings.py`) is the only place where floating-point, model-dependent computation enters the pipeline. It sits behind two functions (`embed`, `cosine_similarity`), so the model can be swapped without touching `role_matcher.py`'s ranking logic. Planned for step 2: because the matcher only sees canonical skills, every skill and role vector is computed once at build time and shipped as a constant table (`skill_vectors.npy`, `role_vectors.npy`), and the model runs only for out-of-taxonomy skills. Constant vectors cannot drift between CPUs, and the remaining cosine arithmetic is rounded to two decimals before ranking, with a deterministic tie-break.
 
 Temporal extension (implemented in the backend; the matcher reading it is planned). The `skill_vectors` table (see [Database Schema](database-schema.md)) is a versioned, time-decayed store. Each role's weights are updated by EMA (`new_weight = α·new_signal + (1−α)·old_weight`) as feedback arrives, and every prior version is kept. Step 3 closes the loop: the backend exports the current weights as a hashed snapshot, the matcher uses a weighted mean, and the snapshot ships inside every edition's engine artifact. An offline Community user therefore gets weights learned from web feedback, and the web app stays byte-comparable with Community because both read the same frozen snapshot. Only Web Premium may use live weights, and the response says so when it does.
 
@@ -69,7 +69,7 @@ flowchart LR
     router["upload.py\nPOST /parse-file"] -->|file bytes, filename| registry["registry.py\nget_extractor_for_filename()"]
     registry -->|".pdf"| pdf["PdfTextExtractor\n(pdfplumber, column-aware)"]
     registry -.->|".docx" (not yet registered)| future["future DocxTextExtractor"]
-    pdf -->|text, correct reading order| parser["parser.py\n(unchanged)"]
+    pdf -->|text, correct reading order| parser["resume_parser.py\n(unchanged)"]
 ```
 
 This is the same interface-boundary pattern as `LLMClient` (Abstraction 1), one layer earlier in the pipeline. A new file format means one new class that implements `DocumentTextExtractor` and one line in the registry's dictionary; `routers/upload.py` and everything after text extraction stay the same. It also keeps the PDF-specific complexity (detecting and correcting for multi-column layouts, so a resume's sections don't get interleaved before parsing sees the text) inside `pdf_extractor.py`, invisible to the rest of the system. The pattern is a standing project rule; see `CLAUDE.md`, "Design principles".
@@ -106,7 +106,7 @@ A standard layered separation. It is what keeps the ML service testable without 
 | Schema (`models/schemas.py`) | Field names, types and defaults (the data contract) | Any business logic |
 | Data (`data/*.json`, planned DB) | Static/persisted values | How they're used |
 
-As a result, every service function in `ml-service/app/services/` can be called directly in a test with plain Python values, without a FastAPI `TestClient` or an HTTP round-trip. `tests/test_ats_score.py`, `test_matcher.py` and `test_normalizer.py` all import and call service functions this way.
+As a result, every service function in `ml-service/app/services/` can be called directly in a test with plain Python values, without a FastAPI `TestClient` or an HTTP round-trip. `tests/test_ats_scorer.py`, `test_role_matcher.py` and `test_skill_normalizer.py` all import and call service functions this way.
 
 ## 7. Where the abstractions end and the roadmap begins
 
@@ -116,7 +116,7 @@ The abstractions above hold for what's built (`ml-service/`, `backend/`, `fronte
 - Pipeline restaging (step 2): sectioner, dictionary skills, NER scoped to two sections, precomputed vector tables. This is the change that makes a 2-core / 4 GB PC enough.
 - Snapshot contract (step 3): the file boundary between the backend's learned weights and the engine's matcher.
 - Community packaging (step 4), golden parity CI (step 6), training pipeline (step 7).
-- Persistence abstraction (later): `normalizer.py` and `matcher.py` still read JSON files; admin-editable taxonomy (FR-2.3) and the ESCO migration move them behind a repository interface, still exported to files for the engine artifact.
+- Persistence abstraction (later): `skill_normalizer.py` and `role_matcher.py` still read JSON files; admin-editable taxonomy (FR-2.3) and the ESCO migration move them behind a repository interface, still exported to files for the engine artifact.
 - File-format coverage (later): only `PdfTextExtractor` exists; DOCX is one adapter away.
 
 ## Related documents

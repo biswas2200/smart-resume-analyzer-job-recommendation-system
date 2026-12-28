@@ -9,7 +9,7 @@ import { jobsQuery } from '../pages/jobs-rules.js';
  * missingSkills, closestRole, why, savedStatus }] }`. With no resume, `resumeId` is null and
  * the jobs come newest first, unranked.
  */
-export function getRecommended(filters = {}) {
+export function getRecommendedJobs(filters = {}) {
   return get(jobsQuery(filters));
 }
 
@@ -18,12 +18,12 @@ export function getRecommended(filters = {}) {
  * computedAt, skills: [{ skill, share, have }] }] }`, most-asked skills first. `jobCount` 0
  * means too few jobs to say; `roles` is empty before the first resume.
  */
-export function getInDemand() {
+export function getInDemandSkills() {
   return get('/jobs/in-demand');
 }
 
 /** The user's saved jobs, newest first: `[{ job, status, savedAt, updatedAt }]`. */
-export function getSaved() {
+export function getSavedJobs() {
   return get('/jobs/saved');
 }
 
